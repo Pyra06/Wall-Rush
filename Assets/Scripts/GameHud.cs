@@ -1,0 +1,365 @@
+using System.Collections;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// Extra in-run HUD built in code under the existing GameUI: diamond counter, best score, RUSH meter,
+/// callouts ("CLOSE CALL!") and first-run swipe hints. Also animates the main menu and adds confetti and a
+/// score count-up to the game-over popup. Added automatically by GameManager.
+/// </summary>
+public class GameHud : MonoBehaviour
+{
+    public static GameHud Instance { get; private set; }
+    private const string TutorialKey = "TutorialDone";
+
+    private GameManager gm;
+    private FeverSystem fever;
+    private RectTransform ui;
+    private Sprite pill, dot;
+
+    private TextMeshProUGUI diamondText, bestText, callout, hintText;
+    private RectTransform diamondChip, bestChip, rushBar, hintFinger;
+    private Image rushFill, flash, hintFingerImage;
+    private CanvasGroup hintGroup;
+    private Coroutine calloutRoutine, flashRoutine, countRoutine;
+    private Vector3 scoreScale;
+    private float scorePop, chipPop, shownMeter;
+    private int tutorialStep = -1; // -1 = off, 0 = change lane, 1 = change shape, 2 = pass a wall
+
+    private Transform menuLogo, menuPlayText;
+
+    private void Awake()
+    {
+        Instance = this;
+        gm = GetComponent<GameManager>();
+        fever = GetComponent<FeverSystem>();
+        Build();
+    }
+
+    private void Start()
+    {
+        // Full-screen "tap to start" and the already-throbbing Watch Ad button keep their own motion
+        Transform menu = gm.MainMenuUI.transform;
+        menuLogo = menu.GetChild(0);
+        Transform play = menu.GetChild(1);
+        menuPlayText = play.childCount > 0 ? play.GetChild(0) : null;
+        GameObject watchAd = GetComponent<UIManager>().WatchAdObject;
+
+        foreach (Button b in FindObjectsByType<Button>(FindObjectsInactive.Include))
+        {
+            if (b.transform == play || b.gameObject == watchAd) continue;
+            if (b.GetComponent<PressScale>() == null) b.gameObject.AddComponent<PressScale>();
+        }
+    }
+
+    private void OnDestroy() { if (Instance == this) Instance = null; }
+
+    #region Events
+
+    public void OnRunStart()
+    {
+        Refresh();
+        shownMeter = scorePop = chipPop = 0f;
+        callout.gameObject.SetActive(false);
+        flash.gameObject.SetActive(false);
+        tutorialStep = PlayerPrefs.GetInt(TutorialKey, 0) == 0 && PlayerPrefs.GetInt("HighScore", 0) < 5 ? 0 : -1;
+    }
+
+    private void Refresh()
+    {
+        diamondText.text = PlayerPrefs.GetInt("StarCount", 0).ToString();
+        int best = PlayerPrefs.GetInt("HighScore", 0);
+        bestText.text = "BEST " + best;
+        bestChip.gameObject.SetActive(best > 0);
+    }
+
+    public void OnDiamond()
+    {
+        Refresh();
+        chipPop = 1f;
+    }
+
+    public void OnWall(int score, bool closeCall, bool newBest)
+    {
+        Refresh();
+        scorePop = 1f;
+        if (tutorialStep == 2)
+        {
+            tutorialStep = -1;
+            PlayerPrefs.SetInt(TutorialKey, 1);
+        }
+
+        if (newBest) Callout("NEW BEST!", 1.15f);
+        else if (score % 10 == 0) Callout(Milestone(score), 1.1f);
+        else if (closeCall) Callout("CLOSE CALL!", 0.8f);
+    }
+
+    private static string Milestone(int score)
+    {
+        switch (score / 10)
+        {
+            case 1: return "NICE!";
+            case 2: return "GREAT!";
+            case 3: return "AWESOME!";
+            case 4: return "INSANE!";
+            case 5: return "UNSTOPPABLE!";
+            default: return score + "!";
+        }
+    }
+
+    public void OnLaneMove() { if (tutorialStep == 0) tutorialStep = 1; }
+    public void OnMorph() { if (tutorialStep == 1) tutorialStep = 2; }
+
+    public void OnDeath()
+    {
+        if (!ui.gameObject.activeInHierarchy) return;
+        if (flashRoutine != null) StopCoroutine(flashRoutine);
+        flashRoutine = StartCoroutine(FlashRoutine(new Color(1f, 0.25f, 0.25f, 0.45f)));
+    }
+
+    public void Callout(string text, float scale)
+    {
+        if (!ui.gameObject.activeInHierarchy) return;
+        if (calloutRoutine != null) StopCoroutine(calloutRoutine);
+        calloutRoutine = StartCoroutine(CalloutRoutine(text, scale));
+    }
+
+    /// <summary>Game over: count the score up, and throw confetti for a new best.</summary>
+    public void OnGameOver(TMP_Text scoreText, int score, bool newBest, Transform popup)
+    {
+        if (countRoutine != null) StopCoroutine(countRoutine);
+        countRoutine = StartCoroutine(CountUp(scoreText, score));
+        if (newBest && score > 0) StartCoroutine(Confetti(popup));
+    }
+
+    #endregion
+
+    #region Animation
+
+    private void Update()
+    {
+        if (gm.MainMenuUI.activeInHierarchy && menuPlayText != null)
+        {
+            float w = Time.unscaledTime;
+            menuLogo.localScale = Vector3.one * (1f + 0.025f * Mathf.Sin(w * 1.6f));
+            menuLogo.localRotation = Quaternion.Euler(0f, 0f, 1.2f * Mathf.Sin(w * 0.9f));
+            menuPlayText.localScale = Vector3.one * (1f + 0.06f * Mathf.Sin(w * 3.4f));
+        }
+
+        if (!ui.gameObject.activeInHierarchy) return;
+        float dt = Time.unscaledDeltaTime;
+
+        scorePop = Mathf.MoveTowards(scorePop, 0f, dt * 4.5f);
+        chipPop = Mathf.MoveTowards(chipPop, 0f, dt * 4.5f);
+        gm.scoringText.transform.localScale = scoreScale * (1f + 0.35f * scorePop * scorePop);
+        diamondChip.localScale = Vector3.one * (1f + 0.25f * chipPop * chipPop);
+
+        bool rush = fever.Active;
+        shownMeter = rush ? fever.Meter : Mathf.Lerp(shownMeter, fever.Meter, 1f - Mathf.Exp(-9f * dt));
+        rushFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(shownMeter), 1f);
+        rushFill.enabled = shownMeter > 0.02f;
+        rushFill.color = rush ? Color.HSVToRGB(Mathf.Repeat(Time.unscaledTime * 0.8f, 1f), 0.6f, 1f) : GameJuice.Instance.Accent;
+        rushBar.localScale = Vector3.one * (rush || fever.Meter > 0.8f ? 1f + 0.06f * Mathf.Sin(Time.unscaledTime * 14f) : 1f);
+
+        UpdateHint(dt);
+    }
+
+    private void UpdateHint(float dt)
+    {
+        bool show = tutorialStep >= 0 && gm.gameRunning && Time.timeScale > 0f;
+        hintGroup.alpha = Mathf.MoveTowards(hintGroup.alpha, show ? 1f : 0f, dt * 4f);
+        if (!show) return;
+
+        hintText.text = tutorialStep == 0 ? "SWIPE LEFT / RIGHT\nTO MOVE"
+                      : tutorialStep == 1 ? "SWIPE UP / DOWN\nTO CHANGE SHAPE"
+                      : "MATCH THE HOLE!";
+
+        // A soft dot swipes back and forth in the direction being taught
+        bool finger = tutorialStep < 2;
+        hintFingerImage.enabled = finger;
+        if (!finger) return;
+        float cycle = Time.unscaledTime / 0.9f;
+        float k = cycle - Mathf.Floor(cycle);
+        float sign = ((int)Mathf.Floor(cycle) & 1) == 0 ? 1f : -1f;
+        float move = Mathf.Lerp(-130f, 130f, FxFactory.OutCubic(k)) * sign;
+        hintFinger.anchoredPosition = FingerHome + (tutorialStep == 0 ? new Vector2(move, 0f) : new Vector2(0f, move * 0.75f));
+        hintFingerImage.color = new Color(1f, 1f, 1f, Mathf.Sin(k * Mathf.PI));
+    }
+
+    private static readonly Vector2 FingerHome = new Vector2(0f, 300f); // over the player
+    private static readonly Vector2 CalloutHome = new Vector2(0f, -800f);
+
+    private IEnumerator CalloutRoutine(string text, float scale)
+    {
+        RectTransform rt = callout.rectTransform;
+        callout.gameObject.SetActive(true);
+        callout.text = text;
+        Color c = Color.white;
+        for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / 0.95f)
+        {
+            rt.localScale = Vector3.one * scale * Mathf.LerpUnclamped(0.3f, 1f, FxFactory.OutBack(t / 0.25f, 2.5f));
+            rt.anchoredPosition = CalloutHome + Vector2.up * 70f * FxFactory.InCubic((t - 0.5f) / 0.5f);
+            c.a = 1f - FxFactory.InCubic((t - 0.55f) / 0.45f);
+            callout.color = c;
+            yield return null;
+        }
+        callout.gameObject.SetActive(false);
+        calloutRoutine = null;
+    }
+
+    private IEnumerator FlashRoutine(Color color)
+    {
+        flash.gameObject.SetActive(true);
+        for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / 0.35f)
+        {
+            flash.color = new Color(color.r, color.g, color.b, color.a * (1f - t));
+            yield return null;
+        }
+        flash.gameObject.SetActive(false);
+    }
+
+    private static IEnumerator CountUp(TMP_Text text, int value)
+    {
+        float time = Mathf.Clamp(value * 0.04f, 0f, 0.9f);
+        for (float t = 0f; t < time; t += Time.unscaledDeltaTime)
+        {
+            text.text = Mathf.RoundToInt(value * FxFactory.OutCubic(t / time)).ToString();
+            yield return null;
+        }
+        text.text = value.ToString();
+    }
+
+    private struct Piece { public RectTransform rt; public Vector2 vel; public float spin, flip; }
+
+    private static IEnumerator Confetti(Transform popup)
+    {
+        yield return new WaitForSecondsRealtime(0.25f);
+        if (!popup.gameObject.activeInHierarchy) yield break;
+
+        RectTransform holder = FxFactory.UiRect("Confetti", popup, new Vector2(0.5f, 1f), new Vector2(0f, -750f), Vector2.zero);
+        var pieces = new List<Piece>(60);
+        for (int i = 0; i < 60; i++)
+        {
+            RectTransform rt = FxFactory.UiRect("Piece", holder, Vector2.one * 0.5f, Vector2.zero, new Vector2(Random.Range(18f, 34f), Random.Range(26f, 46f)));
+            FxFactory.UiImage(rt, null, Color.HSVToRGB(Random.value, 0.65f, 1f));
+            float angle = Random.Range(20f, 160f) * Mathf.Deg2Rad;
+            pieces.Add(new Piece
+            {
+                rt = rt,
+                vel = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * Random.Range(700f, 1900f),
+                spin = Random.Range(-400f, 400f),
+                flip = Random.Range(4f, 12f)
+            });
+        }
+
+        for (float t = 0f; t < 2.8f && popup.gameObject.activeInHierarchy; t += Time.unscaledDeltaTime)
+        {
+            float dt = Time.unscaledDeltaTime;
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                Piece p = pieces[i];
+                p.vel = new Vector2(p.vel.x * Mathf.Max(0f, 1f - 1.2f * dt), Mathf.Max(p.vel.y - 2600f * dt, -900f));
+                p.rt.anchoredPosition += p.vel * dt;
+                p.rt.Rotate(0f, 0f, p.spin * dt);
+                p.rt.localScale = new Vector3(Mathf.Cos(t * p.flip), 1f, 1f);
+                pieces[i] = p;
+            }
+            yield return null;
+        }
+        Destroy(holder.gameObject);
+    }
+
+    #endregion
+
+    #region Construction
+
+    private void Build()
+    {
+        ui = gm.GameUI.GetComponent<RectTransform>();
+        pill = FxFactory.RoundedSprite();
+        dot = FxFactory.ToSprite(FxFactory.SoftDot());
+        TMP_FontAsset font = gm.scoringText.font;
+        scoreScale = gm.scoringText.transform.localScale;
+        Vector2 topCenter = new Vector2(0.5f, 1f), middle = Vector2.one * 0.5f;
+
+        // Replaced below by the diamond chip / best label. GameManager still writes to these texts.
+        HideTitle(gm.speedText);
+        HideTitle(gm.highScoreText);
+        HideTitle(gm.totalStarText);
+
+        // Soft dark spot so the white score stays readable on any sky
+        RectTransform spot = FxFactory.UiRect("ScoreBackdrop", ui, topCenter, new Vector2(0f, -370f), new Vector2(950f, 860f));
+        FxFactory.UiImage(spot, dot, new Color(0f, 0f, 0f, 0.6f));
+        spot.SetAsFirstSibling();
+
+        // Diamond counter + best score, top right
+        diamondChip = FxFactory.UiRect("DiamondChip", ui, Vector2.one, new Vector2(-50f, -125f), new Vector2(230f, 96f));
+        diamondChip.pivot = new Vector2(1f, 0.5f);
+        FxFactory.UiImage(diamondChip, pill, new Color(0f, 0f, 0f, 0.45f), 48f);
+        Image source = FindDiamondIcon();
+        RectTransform icon = FxFactory.UiRect("Icon", diamondChip, new Vector2(0f, 0.5f), new Vector2(54f, 0f), new Vector2(60f, 64f));
+        FxFactory.UiImage(icon, source != null ? source.sprite : dot, source != null ? source.color : Color.white).preserveAspect = true;
+        diamondText = FxFactory.UiText(FxFactory.UiRect("Count", diamondChip, middle, new Vector2(32f, 0f), new Vector2(130f, 90f)),
+            font, 58f, Color.white, TextAlignmentOptions.Center);
+        diamondText.enableAutoSizing = true;
+        diamondText.fontSizeMin = 24f;
+        diamondText.fontSizeMax = 58f;
+        bestChip = FxFactory.UiRect("BestChip", ui, Vector2.one, new Vector2(-50f, -215f), new Vector2(230f, 60f));
+        bestChip.pivot = new Vector2(1f, 0.5f);
+        FxFactory.UiImage(bestChip, pill, new Color(0f, 0f, 0f, 0.45f), 30f);
+        bestText = FxFactory.UiText(FxFactory.UiRect("Best", bestChip, middle, Vector2.zero, new Vector2(200f, 56f)), font, 40f, Color.white, TextAlignmentOptions.Center);
+        bestText.enableAutoSizing = true;
+        bestText.fontSizeMin = 20f;
+        bestText.fontSizeMax = 40f;
+
+        // Rush meter under the score
+        rushBar = FxFactory.UiRect("RushBar", ui, topCenter, new Vector2(0f, -520f), new Vector2(420f, 34f));
+        FxFactory.UiImage(rushBar, pill, new Color(0f, 0f, 0f, 0.5f), 17f);
+        RectTransform area = FxFactory.UiRect("Area", rushBar, Vector2.zero, Vector2.zero, Vector2.zero);
+        area.anchorMax = Vector2.one;
+        area.offsetMin = Vector2.one * 6f;
+        area.offsetMax = Vector2.one * -6f;
+        rushFill = FxFactory.UiImage(FxFactory.UiRect("Fill", area, Vector2.zero, Vector2.zero, Vector2.zero), pill, Color.white, 11f);
+        TextMeshProUGUI label = FxFactory.UiText(FxFactory.UiRect("Label", rushBar, new Vector2(0.5f, 0f), new Vector2(0f, -30f), new Vector2(300f, 44f)),
+            font, 32f, new Color(1f, 1f, 1f, 0.85f), TextAlignmentOptions.Center);
+        label.text = "RUSH";
+        label.characterSpacing = 18f;
+        rushBar.gameObject.SetActive(fever.feverEnabled);
+
+        // First-run hint
+        RectTransform hint = FxFactory.UiRect("SwipeHint", ui, topCenter, new Vector2(0f, -2370f), new Vector2(880f, 210f));
+        FxFactory.UiImage(hint, pill, new Color(0f, 0f, 0f, 0.6f), 80f);
+        hintGroup = hint.gameObject.AddComponent<CanvasGroup>();
+        hintGroup.alpha = 0f;
+        hintGroup.blocksRaycasts = false;
+        hintGroup.interactable = false;
+        hintText = FxFactory.UiText(FxFactory.UiRect("Text", hint, middle, Vector2.zero, new Vector2(860f, 240f)), font, 62f, Color.white, TextAlignmentOptions.Center);
+        hintFinger = FxFactory.UiRect("Finger", hint, middle, FingerHome, new Vector2(170f, 170f));
+        hintFingerImage = FxFactory.UiImage(hintFinger, dot, Color.white);
+
+        // Callout + damage flash
+        callout = FxFactory.UiText(FxFactory.UiRect("Callout", ui, topCenter, CalloutHome, new Vector2(1200f, 200f)), font, 130f, Color.white, TextAlignmentOptions.Center);
+        callout.gameObject.SetActive(false);
+        RectTransform flashRect = FxFactory.UiRect("Flash", ui, Vector2.zero, Vector2.zero, Vector2.zero);
+        flashRect.anchorMax = Vector2.one;
+        flash = FxFactory.UiImage(flashRect, null, Color.clear);
+        flash.gameObject.SetActive(false);
+    }
+
+    private static void HideTitle(TMP_Text value)
+    {
+        // The value text is a child of its title, e.g. "Speed:" > "15"
+        if (value != null && value.transform.parent != null) value.transform.parent.gameObject.SetActive(false);
+    }
+
+    private Image FindDiamondIcon()
+    {
+        Transform bar = gm.endGameEarnedStarText != null ? gm.endGameEarnedStarText.transform.parent : null;
+        Transform icon = bar != null ? bar.Find("DiamondIcon") : null;
+        return icon != null ? icon.GetComponent<Image>() : null;
+    }
+
+    #endregion
+}

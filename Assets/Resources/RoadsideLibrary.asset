@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c727d16c492b42a42925da09f4c7673c, type: 3}
+  m_Name: RoadsideLibrary
+  m_EditorClassIdentifier: Assembly-CSharp::RoadsideLibrary
+  entries:
+  - themeID: Theme (2)
+    poolType: 7
+    scale: 0.65
+    prefabs:
+    - {fileID: 6929662429207370397, guid: f22e4300ebdc8a54d9b84c2e220744e7, type: 3}
+    - {fileID: 3495205014115626585, guid: 5083f0dd44d23ab47a0ce6367ab58069, type: 3}
+    - {fileID: 4053441499053083955, guid: da892eeb6c654ea4ba470377d572577e, type: 3}
+    - {fileID: 8218039231868775960, guid: 6ce6807388d3bd04c9619628ac0d1a1e, type: 3}
+  - themeID: Theme (2)
+    poolType: 6
+    scale: 0.65
+    prefabs:
+    - {fileID: 8218039231868775960, guid: 6ce6807388d3bd04c9619628ac0d1a1e, type: 3}
+    - {fileID: 6929662429207370397, guid: f22e4300ebdc8a54d9b84c2e220744e7, type: 3}
+    - {fileID: 3495205014115626585, guid: 5083f0dd44d23ab47a0ce6367ab58069, type: 3}
+    - {fileID: 4053441499053083955, guid: da892eeb6c654ea4ba470377d572577e, type: 3}
+  - themeID: Theme (2)
+    poolType: 9
+    scale: 1
+    prefabs:
+    - {fileID: 5945631857372183165, guid: cc1bcbf2769c36d4daaa052f71facd32, type: 3}
+  - themeID: Theme (2)
+    poolType: 8
+    scale: 1
+    prefabs:
+    - {fileID: 5945631857372183165, guid: 44cf37d91fcc0d84a8904cb295186373, type: 3}
+  - themeID: Theme (6)
+    poolType: 7
+    scale: 1
+    prefabs:
+    - {fileID: 3462741957283540024, guid: 0c568223f5908924a881daeab788a087, type: 3}
+    - {fileID: 4109688527899073982, guid: 575aff2e242eba14cabc469a99aee399, type: 3}
+    - {fileID: 1188745785474414529, guid: 5c35e8ad4536f8d4da2e814ac0bf3822, type: 3}
+    - {fileID: 3623397330689633528, guid: 09db82dcd7f4c4644a61b0d6703e6722, type: 3}
+  - themeID: Theme (6)
+    poolType: 6
+    scale: 1
+    prefabs:
+    - {fileID: 3623397330689633528, guid: 09db82dcd7f4c4644a61b0d6703e6722, type: 3}
+    - {fileID: 5679067270662486739, guid: 44a52d6204a458642b0429d2cea4ac25, type: 3}
+    - {fileID: 4723068929384957638, guid: 80979254a6309824f974b7a3e9a8a169, type: 3}
+    - {fileID: 1188745785474414529, guid: 5c35e8ad4536f8d4da2e814ac0bf3822, type: 3}
