@@ -72,7 +72,7 @@ Assets/
 ├─ Models/                         ← FBX: player (blend shapes), walls, crystal
 ├─ AudioClips/BGMS (4 tracks), SFX (7 wavs)
 ├─ UI_Assets/                      ← generic UI sprites (Setting&Pause, Store, logo, timer)
-├─ Resources/                      ← loaded by name from code: WallRush*.shader (Fx, Trim, Side, Prop, Outline, RimLight), SideNoise.png, RoadsideLibrary.asset
+├─ Resources/                      ← WallRush*.shader, CitadelDistance.cginc, MoonGate.png, WorldGates.png, SideNoise.png, RoadsideLibrary.asset
 │  ├─ Sfx/Theme (n)/*.wav          ← pass, close, smash, move, morph, diamond, rush, death. Replace a file to replace the sound
 │  └─ ShopPreviews/<themeID>.png   ← shop tile and preview pictures (817×481, rounded corners)
 ├─ ScriptableObjects/Theme1.asset  ← EMPTY NewSO asset, unused (themes are a serializable class on ThemeManager)
@@ -86,7 +86,7 @@ Assets/
 ```
 GameBase (0,0,0)
 ├─ Player Holder [tag PlayerHolder]  PlayerController, BoxCollider, Rigidbody   pos (0,0,-42.225)  ← world Z ≈ -42!
-├─ BackgroundHolder                   ← ThemeManager instantiates the theme Background prefab here
+├─ BackgroundHolder                   ← ThemeManager instantiates the illustrated backdrop here for Themes (2)–(9)
 ├─ Floor Gradient (SpriteRenderer)    ← theme.gradientSprite
 ├─ Track (SpriteRenderer)             ← theme.trackSprite
 ├─ Origin Point                       pos (0,0,27.5)  ← walls/diamonds spawn here
@@ -168,11 +168,19 @@ Manager   ThemeManager, GameManager, SideObjectSpawnManager (DISABLED by default
 | **GameJuice** | Manager (added at runtime) | World effects: moving road markings, speed lines, motes, player glow/shadow/trail/tilt/squash, wall trims, bursts, debris, FOV/shake, rising pass notes. Recolours itself in `OnThemeChanged`. |
 | **GameHud** | Manager (added at runtime) | Diamond chip, best chip, RUSH meter, callouts, first-run swipe hints, crash flash, game-over count-up, confetti, menu motion. Hides the old Speed/High Score/Stars labels. |
 | **FxFactory** | static | Procedural textures, sprites, meshes, UI helpers and easing. No art files needed. |
-| **ThemeFx** | static table | **Tune a theme here:** side surface mode and colours, trail style, props, particles, horizon light. |
-| **SideWorld** | created by GameJuice | Area beside the road: flowing surface, procedural props, ambient particles, horizon light. |
-| **PropLibrary / PropMesh** | static / helper | Low-poly roadside props built in code (Mushroom, Crystal, Drone, Tentacle, ...). |
-| **PlayerTrail** | created by GameJuice | Five trail styles (`TrailStyle`): TwinLines, EnergyRibbon, SpeedStreaks, Helix, Echo. |
-| **DepthParallax** | created by GameJuice | Background parallax over all layers. Disables `BackgroundParallaxEffect` at runtime. |
+| **ThemeFx** | static table | Maps the existing shop IDs to `World`, terrain, path and lamp colours, trail style and atmospheric particles. |
+| **SideWorld** | created by GameJuice | Keeps one active route, ambient particles and horizon light. Releases the previous route when the resolved theme changes. |
+| **MoonlitCauseway** | created by SideWorld | Shared opaque terrain, moving path sections, landmarks, speed effects and FBX gate profiles. Owns the original citadel implementation. |
+| **WorldArt / RoadsideScenes** | mesh builder for MoonlitCauseway | Themes (2)–(9): four verge layouts per world, contact shadows, local lights, raised paths and animated landmarks. `RoadsideScenes.cs` contains the layout table and the additional vignettes. See §6d. |
+| **LivingVista** | created by MoonlitCauseway | Outer terraces, distant scenery and independently moving models. Atlantis uses its illustrated skyline instead of a mesh. `WallRushVista.shader` handles haze and the fins, tails and wings. |
+| **OrbitalScenery** | mesh builder for WorldArt and LivingVista | Theme (4) only: plate-built broken arcs, collectors, solar arrays, docked survey skiffs and faceted debris in the existing verge and shelf batches. |
+| **HorizonModel** | created by LivingVista | Spore Valley only: the central 3D saucer, beam and village. |
+| **MoonGrove** | mesh builder for MoonlitCauseway | Batches the asymmetric silver trees, terraced rock, firs, pennants and their contact shadows into one repeating roadside section. |
+| **FestivalValley** | created by MoonlitCauseway | Theme (1) only: 3D citadel, traveling pine banks, viaduct, distant hills, night sky and floating lanterns. |
+| **PlayerFace** | created by GameJuice | All themes: rear-cap contour and tinted facets. Reads the right UV island from a mesh baked only when blend weights change. |
+| **PropLibrary / PropMesh** | static / helper | Legacy models / active low-poly modelling primitives with baked vertex colours. |
+| **PlayerTrail** | created by GameJuice | Six existing `TrailStyle` presets (TwinLines, EnergyRibbon, SpeedStreaks, Helix, Echo, Starlight) and an optional `Signature` design for each world in `SignatureTrails.cs`. |
+| **DepthParallax** | created by GameJuice | Background sprite parallax for Themes (2)-(9). Disables `BackgroundParallaxEffect` at runtime. |
 | **BeatClock** | static | Tempo, first beat and key of each song. Add a row when adding music. |
 | **ThemeSfx** | static | Loads and plays `Resources/Sfx/<themeID>`; notes are in the key of the song and snap to the beat. |
 | **PressScale** | added to buttons at runtime | Press-down scale feedback. |
@@ -221,12 +229,15 @@ PlayAgain → SetActiveTheme() (re-rolls RandomTheme) → ResetGame().  Home →
 ### 5.4 Themes (ThemeManager.themes in the scene)
 | themeID | Music | Notes |
 |---|---|---|
-| Theme (1) | battle-of-the-dragons | default unlocked. Side pools use **Theme (3)** OL/OR prefabs (placeholder). |
-| Theme (2) | 01_BGM | has Theme_2 side prefabs that are **not in the pools** |
-| Theme (3) | Techno | only theme with full Left/Right side pools (OL/OR 1-4). Lamp_left/Right prefabs are not in the road pools. |
-| Theme (4) | tvari-tokyo-cafe | pools empty |
-| Theme (5)/(6)/(7)/(9) | 01_BGM | pools empty. Theme (6) has Theme6_/Trident prefabs that are not pooled. |
-| Theme (8) | **none (null)** | pools empty. The code now keeps the previous track. |
+| Theme (1) | battle-of-the-dragons | Moonlit Citadel (default unlocked): moonstone lights, observatory, silver crescent |
+| Theme (2) | 01_BGM | Alpine Crossing: silver-grey snow, slate road, spring portal, lift, timber chalet and sleds |
+| Theme (3) | Techno | Corsair Cove: skull island, lighthouse, rigged galleon, timber wharves, crane, treasure and market |
+| Theme (4) | tvari-tokyo-cafe | Event Horizon: vortex, asteroid belt, fractured rings, tidal engine, collectors and survey skiffs |
+| Theme (5) | 01_BGM | Spore Valley: saucer beam, roaming scouts, hanging fungi, pods, hatchlings and glowing roots |
+| Theme (6) | 01_BGM | Pearl Atlantis: original illustrated palace and arches, swimming fish and manta, scallops, kelp, plate coral and wrecks |
+| Theme (7) | 01_BGM | Fossil Canyon: skull arch, mesas, field tents, survey gear, exposed vertebrae and flowering cacti |
+| Theme (8) | **none (null)** | Sugarheart Grove: illustrated heart tree, low icing hills, rosettes, wafer paths with jam hearts, windmill and sweets. Keeps the previous music. |
+| Theme (9) | 01_BGM | Hollow Manor: crooked woods, bats, carriage, iron gates, lantern trees, crypts and cauldrons |
 | RandomTheme | — | all fields null by design |
 All themes have `isUnlocked: 1` in the inspector, but runtime unlocks come from PlayerPrefs.
 
@@ -302,15 +313,34 @@ Behaviour to know about:
 ## 6c. Alien theme pass (2026-12-17)
 
 Backup: `Backups/2026-12-17_pre-alien-theme/` (Scripts, Resources, CLAUDE.md). No scene or prefab changes.
-**The user asked for ONE theme to be completed fully: Theme (5), alien.** Themes 1-4 and 6-9 have a first draft of the same systems (surface, props, sounds, shop picture) but are not finished or approved. Do not work on them until asked.
+This earlier pass focused on Theme (5). Its roadside, wall and player treatments have been superseded by §6d.
 
 - **Old roadside pictures are off** in every theme (`SideObjectSpawnManager.spawnSideObjects = false`). The art, prefabs, pools and RoadsideLibrary are still in the project.
-- **Player:** outline + lit back face (two extra materials added to the body in `GameJuice.AnimatePlayer`), halo, new trail. Compare trails live: Play, then Manager > Game Juice > Trail Style.
+- **Player:** outline + lit back face (two extra materials added to the body in `GameJuice.AnimatePlayer`), halo and trail. In Play mode use Manager > Game Juice > Trail Style: `Auto` (A) still uses the existing `ThemeFx.trail`; `Signature` (B) follows the resolved world, including RandomTheme. The inspector override is not saved. To adopt B for one world later, change only that entry's trail preset in `ThemeFx`, not the global override or its shared colour.
+- **Signature trails**, in theme order: Moonlight, Glacier, Sundown, Light Orbit, Aurora, Tide Lines, Sirocco, Rose Silk and Wisp. `Draw` records lane history once; `RenderTrail` builds the selected look from that sample. The long filaments reuse the same dynamic mesh, soft-line texture and theme blend mode. RUSH extends the wake and adds moving rainbow highlights.
 - **RUSH diamonds:** 5 → up to 28 per rush, in rows (`FeverSystem.diamondsPerRush`, `diamondSpacing`). This is a big change to diamond income: set shop prices with it in mind.
 - **Sounds:** synthesised by `Tools/make_sfx.py`. `Tools/ai_sfx.py` replaces them through the ElevenLabs API; it asks for the key at start, hidden (never store the key in the project). The API call itself is untested.
 - The player's dissolve shader works on world Z: moving the player along Z makes the body vanish.
 
 **Verified in a test copy:** 25 logic checks and a full Theme 5 run (menu, run, continue, game over, retry) with 0 errors, Android script compile. **Not verified:** device frame rate, and how the sounds sound (only measured: pitch, loudness, attack).
+
+## 6d. Portrait worlds and designer gates
+
+- All nine routes share the continuous, opaque ground and `ValleyMist`. Keep the existing track and gradient sprites, including the charcoal opening road. `ThemeFx` selects the lilac `Starlight` trail for Theme (1). No liquid shader or popping roadside sprites.
+- Themes (2), (3), (4), (6), (7), (8) and (9) keep the illustrated focal art. `DepthParallax` computes the authored framing and parallax first, then places the layers behind the solid scenery along the same camera rays. Layers are indexed farthest first, excluding `Side_` sprites. Keep the replacements hidden: foreground palms (3), village and saucer (5), painted fish (6, indices 3 and 6), bats and foreground trees (9). Atlantis keeps the original palace at index 5, towers at 4 and arches at 7. Only (5) uses `HorizonModel` and `WallRushHorizon`; (1) keeps its own `FestivalValley` citadel. Alpine tints only winter sprites and road surfaces, not the spring layers, player or HUD. `ThemeManager` restores neutral road tints when switching away.
+- In (2)–(9), `WorldArt` builds four 72-unit sections once per active theme. Three mesh slots display the current, next and over-the-hill sections. The banks, shadows and local light batches switch together. `RoadsideScenes.Routes` has a row per world and a left/right pair of strings per section. Each digit selects an arrangement: 0–2 for core props and 3–7 for the new scenes. Keep distinctive silhouettes staggered across both sides and the loop seam. Placement, scale and sway use no gameplay randomness.
+- `MoonlitCauseway.Scroll` uses a single 864-unit phase for these eight worlds: 288 for the four verge sections and alternating landmark, 216 for the wind, 72 for the paths. Leave the landmark bays at 94 (right) and 253 (left) clear. The two arrivals are 159 and 129 units apart. The 48%-speed outer belt has its own three 72-unit layouts. It repeats after 450 units of near travel, so the scenery does not all repeat when a single path section recycles.
+- Leave a shoulder beyond the lit edge at |X|=4.05. `MoonlitCauseway.BankHeight` has level benches through |X|=11.5, at 14–19 and at 22–31. Check the full canopy and sway envelope, not only each root. The opening theme uses its original 216-unit cycle, three copies of the same grove and a shelf outside the forest and bridge. It does not create `WorldArt`.
+- `PropMesh.AnimateFrom` stores root-relative bend, phase, lift and glint in UV1. `WallRushCauseway` moves tips without moving roots. The fixed skyline and wildlife share one vista material per active world. In Atlantis three groups of 2, 2 and 3 fish follow separate paths and a manta crosses the open water. Negative vertex alpha on vista actors selects wing flex or tail movement. Wildlife transforms and shader time use scaled time, not gameplay RNG. No new meshes or materials are created in `LivingVista.Tick`.
+- The active route persists across replays; switching releases its meshes and materials, not the shared theme assets. RandomTheme renders the resolved theme without changing the saved selection.
+- Three instances share a 72-unit section of footpath and hard-edged scenery, moving at `EffectiveSpeed`. Lanterns repeat every 12 units; keep their phase in sync with `WallRushCauseway.shader` and the batched glass halos. The observatory with rotating armillary rings and floating crystal appears once per 216 units. `PropMesh.Moonlit()` bakes moonlight from the upper right. Negative vertex alpha marks fabric motion.
+- Keep the full sweep of every rolling section in front of fixed architecture. The near and outer sections end before Z=170, with separate space for the moving wildlife and skyline. `CitadelDistance.cginc` bends distant scenery along the same curve as `MoonlitCauseway.Banks`; the ground crest occludes the recycle point. Trees, the viaduct and the rolling props write opaque depth without a dither mask.
+- For future themes, design for a vertical phone viewport, give each theme its own footpath lighting motif, vary the side objects and leave space between special landmarks. Keep modeled props flat-shaded.
+- Keep this a night scene. `ThemeManager` skips the original sprite backdrop for Theme (1). `FestivalValley` keeps four ridges and a spired citadel grounded. The nearer pine banks travel at half speed and the viaduct at a quarter, even in the center lane. Both use 60-unit sections. `WallRushNight` lights the crescent with a shaded terminator and earthshine. The moon masks both drifting star layers. Wisps, aurora and the meteor use scaled time. Four lanterns share meshes; the window and lamp glows are local, not full-screen bloom. The menu shows the same view; `Resources/ShopPreviews/Theme (1).png` is captured without the HUD.
+- **Walls:** Play mode → Manager → Game Juice → Citadel Wall previews 1 Matte Slate, 2 Silver Cap, 3 Night Glass, 4 Inset Portal or **5 Amethyst Silver (default)** in Theme (1). `MoonGate.png` pairs the indigo and moon-silver panels; the opening, glint and pass pulse are cool, while the lamps and windows remain warm. `WorldGates.png` contains eight solid/opening pairs arranged two pairs per row, ordered (2)–(9) from the top left. The style selector does not affect them. All use the original FBX cutouts. No style preference is saved. `DecorateWall` restores the pooled trim before the new-best material override.
+- `WallRushAir` moves tapered meshes at the edges of the viewport. Gate passes add a brief gust; stronger streaks, edge lighting and FOV follow effective speed and RUSH. Streak groups complete whole cycles over `TravelPeriod`. Scaled time freezes both motion and scenery on pause. Run exit and theme switches clear the effect. No changes to speed balance or control timing.
+- `WallRushFace` replaces the shell/radial rim across all worlds. The rear face has five UV vertices even when the two lower corners nearly coincide. The square is a diamond. If replacing the player FBX, check the right-hand UV island, blend shapes and scale; if replacing wall FBXs, check `MoonlitCauseway.GateTrim`. No scene, prefab, collision or save changes.
+- Shop tiles use separate, HUD-free GameScene renders. Preserve the 817×481 alpha mask and the existing IDs, including `RandomTheme.png`. Judge gameplay at 9:16, not by the wide shop framing.
 
 ---
 
@@ -327,8 +357,7 @@ Backup: `Backups/2026-12-17_pre-alien-theme/` (Scripts, Resources, CLAUDE.md). N
 7b. **Continue price mismatch:** the continue button art says **15** diamonds, but `GameManager.requiredStars` charges **1**.
 
 ### P1: content gaps (art is in the project but not hooked up)
-8. **Roadside objects are still missing** for Themes 4, 5, 7, 8, 9, and on the road edge for every theme except 2. Theme (1) borrows Theme (3)'s objects. Themes 2 and 6 are now filled through `Resources/RoadsideLibrary.asset`. To add more, add an entry there, or drag prefab instances under the matching `OP_*` GameObject (scene children win).
-   ⚠️ `Lamp_left/Right@2x` (Theme 3) and `Trident_left/Right@2x` (Theme 6) have **missing sprites** (their images are not in the project). Trident and torch art does exist as `Themes/Mask group-1.png` and `Themes/Mask group.png`, so the prefabs can be re-pointed to those.
+8. **Legacy roadside prefabs only:** `Lamp_left/Right@2x` (Theme 3) and `Trident_left/Right@2x` (Theme 6) have missing sprites. The active 3D routes do not use these.
 9. **Theme (8) has no music**, and Themes 2, 5, 6, 7, 9 all reuse `01_BGM`.
 10. Theme names and prices are not shown in the shop (pictures are done, see `Resources/ShopPreviews`).
 11. `PopUpClose.wav` is unused (close buttons play PopUpOpen). SFX index 3 "Previous" is only played from the scene's button wiring.
@@ -377,7 +406,7 @@ Backup: `Backups/2026-12-17_pre-alien-theme/` (Scripts, Resources, CLAUDE.md). N
 4. Beat the high score on run 2: the "New Best" label + glow wall should appear and shatter. Swiping keeps working right after the shatter.
 5. Hit a wall with 0 diamonds and no ad loaded → Game Over directly. Next run, when the continue popup shows, the Watch-Ad button must be visible (not scale 0).
 6. Continue via diamonds → 3-2-1 → immortality. Pause/Resume. Press Escape during a run to pause. Alt-tab (focus loss) should also auto-pause.
-7. Shop: select/buy themes, including Theme (8)/(9) (their borders should update), and RandomTheme. The background should exist **once** under `GameBase/BackgroundHolder`.
+7. Shop: select/buy themes, including Theme (8)/(9) (their borders should update), and RandomTheme. Check each tile and large preview. Expect one active route, one illustrated background for (2)–(9), and an empty `GameBase/BackgroundHolder` with procedural sky for (1).
 8. Retry/Home loops several times. No leftover "Previous/New Best" labels, no growing count of `WallFragment` or `*_Fallback` objects in the hierarchy.
 9. Pass about 10 walls with some late swipes: the RUSH meter fills, then RUSH smashes walls for about 5s and hands back control with a clear gap.
 10. Pause, and exit to the menu, during RUSH. The next run must start at normal speed and the player must be able to crash.

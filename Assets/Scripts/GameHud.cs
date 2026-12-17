@@ -19,9 +19,10 @@ public class GameHud : MonoBehaviour
     private RectTransform ui;
     private Sprite pill, dot;
 
-    private TextMeshProUGUI diamondText, bestText, callout, hintText;
+    private TextMeshProUGUI diamondText, bestText, callout, hintText, rushLabel;
+    private Color scoreInk;
     private RectTransform diamondChip, bestChip, rushBar, hintFinger;
-    private Image rushFill, flash, hintFingerImage;
+    private Image rushFill, flash, hintFingerImage, scoreBackdrop;
     private CanvasGroup hintGroup;
     private Coroutine calloutRoutine, flashRoutine, countRoutine;
     private Vector3 scoreScale;
@@ -60,6 +61,11 @@ public class GameHud : MonoBehaviour
 
     public void OnRunStart()
     {
+        var fx = ThemeFx.For(ThemeManager.Instance.activeTheme.themeID);
+        bool pale = fx.Pale;
+        gm.scoringText.color = pale ? ThemeFx.RGB(0x271837) : scoreInk;
+        scoreBackdrop.enabled = !pale;
+        rushLabel.color = pale || fx.world == World.Orbit ? ThemeFx.RGB(0x291934) : new Color(1f, 1f, 1f, 0.85f);
         Refresh();
         shownMeter = scorePop = chipPop = 0f;
         callout.gameObject.SetActive(false);
@@ -282,6 +288,7 @@ public class GameHud : MonoBehaviour
         dot = FxFactory.ToSprite(FxFactory.SoftDot());
         TMP_FontAsset font = gm.scoringText.font;
         scoreScale = gm.scoringText.transform.localScale;
+        scoreInk = gm.scoringText.color;
         Vector2 topCenter = new Vector2(0.5f, 1f), middle = Vector2.one * 0.5f;
 
         // Replaced below by the diamond chip / best label. GameManager still writes to these texts.
@@ -291,7 +298,7 @@ public class GameHud : MonoBehaviour
 
         // Soft dark spot so the white score stays readable on any sky
         RectTransform spot = FxFactory.UiRect("ScoreBackdrop", ui, topCenter, new Vector2(0f, -370f), new Vector2(950f, 860f));
-        FxFactory.UiImage(spot, dot, new Color(0f, 0f, 0f, 0.6f));
+        scoreBackdrop = FxFactory.UiImage(spot, dot, new Color(0f, 0f, 0f, 0.6f));
         spot.SetAsFirstSibling();
 
         // Diamond counter + best score, top right
@@ -325,6 +332,7 @@ public class GameHud : MonoBehaviour
         TextMeshProUGUI label = FxFactory.UiText(FxFactory.UiRect("Label", rushBar, new Vector2(0.5f, 0f), new Vector2(0f, -30f), new Vector2(300f, 44f)),
             font, 32f, new Color(1f, 1f, 1f, 0.85f), TextAlignmentOptions.Center);
         label.text = "RUSH";
+        rushLabel = label;
         label.characterSpacing = 18f;
         rushBar.gameObject.SetActive(fever.feverEnabled);
 

@@ -10,7 +10,25 @@ public class PropMesh
     private readonly List<Vector3> verts = new List<Vector3>();
     private readonly List<Color> colors = new List<Color>();
     private readonly List<int> tris = new List<int>();
+    private List<Vector4> motion;
+    internal int VertexCount => verts.Count;
+
+    // Store a root-relative bend and a common phase per cluster, not per triangle.
+    internal void AnimateFrom(int first, float baseY, float height, float phase, float sway, float lift = 0, float gleam = 0)
+    {
+        motion ??= new List<Vector4>(verts.Count);
+        while (motion.Count < first) motion.Add(Vector4.zero);
+        for (int i = first; i < verts.Count; i++)
+        {
+            float weight = Mathf.SmoothStep(0, 1, (verts[i].y - baseY) / height);
+            motion.Add(new Vector4(weight * sway, phase, weight * lift, weight * gleam));
+        }
+    }
     private static readonly Vector3 LightDir = new Vector3(-0.35f, 0.75f, -0.55f).normalized;
+    private static readonly Vector3 MoonDir = new Vector3(0.48f, 0.78f, 0.56f).normalized;
+    private bool moonlit;
+
+    internal static PropMesh Moonlit() => new PropMesh { moonlit = true };
 
     public Matrix4x4 at = Matrix4x4.identity; // where the next part goes
 
@@ -78,20 +96,38 @@ public class PropMesh
         var mesh = new Mesh { name = name };
         mesh.SetVertices(verts);
         mesh.SetColors(colors);
+        if (motion != null)
+        {
+            while (motion.Count < verts.Count) motion.Add(Vector4.zero);
+            mesh.SetUVs(1, motion);
+        }
         mesh.SetTriangles(tris, 0);
         mesh.RecalculateBounds();
         return mesh;
     }
 
-    private void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color low, Color high, float glow)
+    internal void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color low, Color high, float glow, float? edge = null)
     {
         a = at.MultiplyPoint3x4(a); b = at.MultiplyPoint3x4(b); c = at.MultiplyPoint3x4(c); d = at.MultiplyPoint3x4(d);
         Vector3 n = Vector3.Cross(c - a, b - a) + Vector3.Cross(d - a, c - a);
-        float light = Mathf.Lerp(0.5f + 0.5f * Vector3.Dot(n.normalized, LightDir), 1f, glow * 0.7f) * 0.75f + 0.3f;
+        Vector3 normal = n.normalized;
+        float light = Mathf.Lerp(0.5f + 0.5f * Vector3.Dot(normal, moonlit ? MoonDir : LightDir), 1f, glow * 0.7f) * 0.75f + 0.3f;
+        if (moonlit)
+        {
+            float rim = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(normal, MoonDir)), 4) * 0.34f * (1f - Mathf.Clamp01(glow));
+            Color silver = new Color32(170, 171, 250, 255);
+            low = Color.Lerp(low, silver, rim);
+            high = Color.Lerp(high, silver, rim);
+        }
         int i = verts.Count;
         verts.Add(a); verts.Add(b); verts.Add(c); verts.Add(d);
         Color l = Lit(low, light, glow), h = Lit(high, light, glow);
-        colors.Add(l); colors.Add(l); colors.Add(h); colors.Add(h);
+        colors.Add(l);
+        if (edge.HasValue) l.a = edge.Value;
+        colors.Add(l);
+        Color end = h;
+        if (edge.HasValue) end.a = edge.Value;
+        colors.Add(end); colors.Add(h);
         tris.Add(i); tris.Add(i + 2); tris.Add(i + 1); tris.Add(i); tris.Add(i + 3); tris.Add(i + 2);
     }
 

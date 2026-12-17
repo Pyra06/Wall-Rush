@@ -153,18 +153,30 @@ public class ThemeManager : MonoBehaviour
     {
         if (activeTheme == null) return Task.CompletedTask;
 
-        if (gradientRenderer) gradientRenderer.sprite = activeTheme.gradientSprite;
-        if (trackRenderer) trackRenderer.sprite = activeTheme.trackSprite;
+        var world = ThemeFx.For(activeTheme.themeID).world;
+        if (gradientRenderer)
+        {
+            gradientRenderer.sprite = activeTheme.gradientSprite;
+            gradientRenderer.color = world == World.Alpine ? ThemeFx.RGB(0xbdbaca) : Color.white;
+        }
+        if (trackRenderer)
+        {
+            trackRenderer.sprite = activeTheme.trackSprite;
+            trackRenderer.color = world == World.Alpine ? ThemeFx.RGB(0xafa6af) : Color.white;
+        }
 
         // Replace the background: remove ALL existing instances, then spawn the new one.
         // (The old code destroyed by index while Destroy() is deferred, and always ended up with two copies.)
         Transform bgHolder = themeBackgroundObject.transform;
         for (int i = bgHolder.childCount - 1; i >= 0; i--)
         {
-            Destroy(bgHolder.GetChild(i).gameObject);
+            var old = bgHolder.GetChild(i).gameObject;
+            old.SetActive(false);
+            Destroy(old);
         }
 
-        if (activeTheme.backgroundObject != null)
+        // Only the citadel supplies its whole sky. Spore Valley keeps the sky layers behind its saucer.
+        if (activeTheme.backgroundObject != null && world != World.Citadel)
         {
             Instantiate(activeTheme.backgroundObject, bgHolder, false);
             if (duplicateBackgroundInstance)

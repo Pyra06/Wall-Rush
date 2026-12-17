@@ -1,13 +1,13 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public enum TrailStyle { Auto, TwinLines, EnergyRibbon, SpeedStreaks, Helix, Echo }
+public enum TrailStyle { Auto, TwinLines, EnergyRibbon, SpeedStreaks, Helix, Echo, Starlight, Signature }
 
 /// <summary>
 /// The light trail behind the player: one small mesh rebuilt every frame from where the player was a moment ago.
 /// Styles can be compared live: press Play and change "Trail Style" on Manager > Game Juice.
 /// </summary>
-public class PlayerTrail
+public partial class PlayerTrail
 {
     private const int Segments = 36, History = 64;
     private const float LineU0 = 0.02f, LineU1 = 0.48f, StreakU0 = 0.52f, StreakU1 = 0.98f; // halves of the texture
@@ -49,7 +49,7 @@ public class PlayerTrail
 
     public void Hide() { count = 0; if (go.activeSelf) go.SetActive(false); }
 
-    public void Draw(TrailStyle style, Vector3 position, int shape, Color color, float strength, float speed01, bool rushing)
+    public void Draw(TrailStyle style, World world, Vector3 position, int shape, Color color, float strength, float speed01, bool rushing)
     {
         if (!go.activeSelf) go.SetActive(true);
 
@@ -61,18 +61,30 @@ public class PlayerTrail
         origin = position;
         rush = rushing;
         tint = color;
+        flow += Time.deltaTime * Mathf.Lerp(2.5f, 5f, speed01);
+        RenderTrail(style, world, shape, strength, speed01);
+    }
+
+    private void RenderTrail(TrailStyle style, World world, int shape, float strength, float speed01)
+    {
         alpha = strength;
         length = Mathf.Lerp(5f, 6.5f, speed01) + (rush ? 1.5f : 0f);
+        if (style != TrailStyle.Signature && style != TrailStyle.Starlight)
+        {
+            length *= 0.68f;
+            alpha *= pale ? 0.94f : 0.71f;
+        }
         life = Mathf.Lerp(0.34f, 0.24f, speed01);
-        flow += Time.deltaTime * Mathf.Lerp(2.5f, 5f, speed01);
 
         verts.Clear(); colors.Clear(); uvs.Clear(); tris.Clear();
         switch (style)
         {
+            case TrailStyle.Signature: Signature(world, speed01); break;
             case TrailStyle.EnergyRibbon: EnergyRibbon(); break;
             case TrailStyle.SpeedStreaks: SpeedStreaks(); break;
             case TrailStyle.Helix: Helix(); break;
             case TrailStyle.Echo: Echo(shape); break;
+            case TrailStyle.Starlight: Starlight(); break;
             default: TwinLines(); break;
         }
         mesh.Clear();
@@ -85,29 +97,82 @@ public class PlayerTrail
 
     // ---------- Styles ----------
 
+    private void Starlight()
+    {
+        length *= 0.65f;
+        life *= 0.72f;
+        Color ice = new Color(0.8f, 0.86f, 1f);
+        const int stride = 10; // center wash, two soft edges and two thin cores
+        for (int i = 0; i <= Segments; i++)
+        {
+            float k = i / (float)Segments;
+            Vector3 center = Point(k, 0f, -0.76f);
+            float width = 0.42f * (1f - k * k);
+            float fade = Start(k) * (1f - k) * alpha;
+            Color c = TintAt(k, 1f).linear;
+            for (int j = 0; j < stride; j++)
+            {
+                float side = (j & 1) == 0 ? -1f : 1f;
+                int band = j / 2;
+                bool core = band >= 3;
+                float w = core ? 0.055f : 0.205f;
+                float x = band == 0 ? side * width : (band % 2 == 1 ? -width : width) + w * side * (1f - k);
+                Color col = core && !rush ? Color.Lerp(ice, c, k) : c;
+                col.a = fade * (band == 0 ? 0.29f : core ? 0.94f : 0.58f);
+                verts.Add(center + Vector3.right * x);
+                colors.Add(col);
+                uvs.Add(new Vector2(side < 0 ? LineU0 : LineU1, 0f));
+                if (i == 0 || side < 0) continue;
+                int b = verts.Count - 2;
+                tris.Add(b - stride); tris.Add(b + 1 - stride); tris.Add(b);
+                tris.Add(b + 1 - stride); tris.Add(b + 1); tris.Add(b);
+            }
+        }
+
+        for (int i = 0; i < 8; i++)
+        {
+            float k = Mathf.Repeat(i * 0.618f + flow * 0.8f, 1f);
+            float spread = Mathf.Sin(i * 4.1f) * (0.45f + k * 0.21f);
+            Vector3 p = Point(k, spread, -0.64f + 0.13f * Mathf.Sin(i * 2.3f));
+            float size = (0.026f + 0.041f * Mathf.Repeat(i * 0.39f, 1f)) * Start(k);
+            Color star = i % 2 == 0 ? new Color(0.89f, 0.62f, 1f) : ice;
+            star.a = alpha * (1f - k) * Start(k);
+            int start = verts.Count;
+            verts.Add(p); colors.Add(star); uvs.Add(new Vector2(0.25f, 0f));
+            for (int ray = 0; ray < 8; ray++)
+            {
+                float a = ray * Mathf.PI * 0.25f;
+                float r = ray % 2 == 0 ? size : size * 0.29f;
+                verts.Add(p + new Vector3(Mathf.Cos(a) * 0.77f, Mathf.Sin(a), 0f) * r);
+                colors.Add(star); uvs.Add(new Vector2(ray % 2 == 0 ? LineU0 : 0.18f, 0f));
+                tris.Add(start); tris.Add(start + 1 + ray); tris.Add(start + 1 + (ray + 1) % 8);
+            }
+        }
+    }
+
     // Light-cycle: two neon lines with a faint sheet of light between them
     private void TwinLines()
     {
-        Ribbon(k => 0f, -0.62f, k => 0.62f, 0.2f, 1f, true);
-        for (int s = -1; s <= 1; s += 2) { int side = s; Neon(k => side * Mathf.Lerp(0.62f, 0.5f, k), -0.55f, 0.1f, 1f, 1f); }
+        Ribbon(k => 0f, -0.62f, k => Mathf.Lerp(0.56f, 0.14f, k), 0.14f, 1f, true);
+        for (int s = -1; s <= 1; s += 2) { int side = s; Neon(k => side * Mathf.Lerp(0.56f, 0.14f, k), -0.55f, 0.073f, 1f, 1f); }
     }
 
     // One wide band of flowing energy that narrows to a point
     private void EnergyRibbon()
     {
-        Ribbon(k => 0f, -0.6f, k => Mathf.Lerp(0.72f, 0.12f, k * k), 1f, 1f, true);
+        Ribbon(k => 0f, -0.6f, k => Mathf.Lerp(0.72f, 0.12f, k * k), 0.42f, 1f, true);
         for (int s = -1; s <= 1; s += 2) { int side = s; Neon(k => side * Mathf.Lerp(0.72f, 0.1f, k * k), -0.58f, 0.055f, 0.9f, 1f); }
     }
 
     // Thin parallel lines of different lengths, like a speed blur
     private void SpeedStreaks()
     {
-        for (int i = 0; i < 9; i++)
+        for (int i = 0; i < 5; i++)
         {
-            float x = (i - 4) * 0.17f;
+            float x = (i - 2) * 0.245f;
             float h = Mathf.Repeat(i * 0.618f + 0.2f, 1f);
             float len = Mathf.Lerp(0.45f, 1f, h) * (0.85f + 0.15f * Mathf.Sin(flow * 5f + i * 2.1f));
-            Neon(k => x * Mathf.Lerp(1f, 0.9f, k), -0.35f - 0.3f * h, Mathf.Lerp(0.03f, 0.07f, h), 1f, len);
+            Neon(k => x * Mathf.Lerp(1f, 0.45f, k), -0.46f - 0.21f * h, Mathf.Lerp(0.055f, 0.09f, h), 1f, len);
         }
     }
 
@@ -183,7 +248,7 @@ public class PlayerTrail
         if (pale) width *= 1.35f;
         Strip(dx, dy + 0.01f, k => width * (1f - k * 0.5f), LineU0, LineU1, len, k =>
         {
-            Color c = Color.Lerp(Color.white, TintAt(k, 1f), Mathf.Clamp01((pale ? 0.45f : 0f) + k * 1.6f));
+            Color c = pale ? TintAt(k, 1f).linear * 0.71f : Color.Lerp(Color.white, TintAt(k, 1f), k * 1.6f);
             c.a = strength * (1f - k) * alpha * Start(k);
             return c;
         });

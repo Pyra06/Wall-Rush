@@ -10,6 +10,7 @@ using UnityEngine.Rendering;
 /// </summary>
 public class GameJuice : MonoBehaviour
 {
+    public enum CitadelWall { MatteSlate = 1, SilverCap, NightGlass, InsetPortal, AmethystSilver }
     public static GameJuice Instance { get; private set; }
 
     [Header("Player")]
@@ -26,7 +27,6 @@ public class GameJuice : MonoBehaviour
     private static readonly int PropDstBlend = Shader.PropertyToID("_DstBlend");
     private static readonly int PropFadeNear = Shader.PropertyToID("_FadeNear");
     private static readonly int PropFadeFar = Shader.PropertyToID("_FadeFar");
-    private static readonly int PropCenter = Shader.PropertyToID("_Center"), PropWidth = Shader.PropertyToID("_Width"), PropRadius = Shader.PropertyToID("_Radius");
 
     /// <summary>Bright theme colour used for effects and HUD accents.</summary>
     public Color Accent { get; private set; } = Color.white;
@@ -40,23 +40,31 @@ public class GameJuice : MonoBehaviour
     private float baseFov;
 
     [Header("Player look")]
-    [Tooltip("Auto = the style chosen for the theme in ThemeFx. Change it while playing to compare.")]
+    [Tooltip("Auto keeps the current theme trail. Signature previews its new alternative. No choice is saved.")]
     public TrailStyle trailStyle = TrailStyle.Auto;
-    public float outlineWidth = 0.13f;
+    [Tooltip("Theme 1 only. Change in Play mode to preview a different wall. No save data is written.")]
+    public CitadelWall citadelWall = CitadelWall.AmethystSilver;
 
-    private Material softMat, trackMat, trimHoleMat, trimSolidMat, ringMat, glowMat, haloMat, trailMat, outlineMat, rimMat;
-    private Mesh holeTrim, solidTrim;
+    private Material softMat, trackMat, ringMat, glowMat, haloMat, trailMat;
+    private Material slate, opening, edgeLight;
+    private CitadelWall appliedWall;
+    private static readonly int WallStyle = Shader.PropertyToID("_WallStyle");
+    private static readonly int GatePulse = Shader.PropertyToID("_GatePulse");
+    private float gatePulse;
+    private Mesh laneDividers;
+    private readonly Dictionary<string, Mesh> gateTrims = new Dictionary<string, Mesh>();
     private Transform trackFx, glow, shadow, ring, halo;
-    private ParticleSystem linesLeft, linesRight, motes, sparks, debrisSolid, debrisHole;
+    private ParticleSystem sparks, debrisSolid, debrisHole;
     private PlayerTrail trail;
+    private PlayerFace face;
     private SideWorld sides;
     private readonly DepthParallax parallax = new DepthParallax();
     private ThemeFx themeFx;
+    private bool Moonlit => themeFx != null && themeFx.world == World.Citadel;
     private PlayerController controller;
-    private Color outline;
 
     private Transform body;
-    private Renderer bodyRenderer;
+    private SkinnedMeshRenderer bodyRenderer;
     private Vector3 bodyScale;
     private float bodyAge, beat;
     private float lastX, tilt, squash, squashVel, scroll, shake, fovKick, pulse;
@@ -79,7 +87,17 @@ public class GameJuice : MonoBehaviour
         Build();
     }
 
-    private void OnDestroy() { if (Instance == this) Instance = null; }
+    private void OnDestroy()
+    {
+        face?.Dispose();
+        sides?.Dispose();
+        Destroy(slate);
+        Destroy(opening);
+        Destroy(edgeLight);
+        Destroy(laneDividers);
+        foreach (Mesh gate in gateTrims.Values) Destroy(gate);
+        if (Instance == this) Instance = null;
+    }
 
     #region Events from gameplay
 
@@ -103,23 +121,42 @@ public class GameJuice : MonoBehaviour
 
         trail.pale = IsLight;
         themeFx = ThemeFx.For(theme.themeID);
+        // Tint only the menu backdrop. The UI's existing fade, logo and input remain independent.
+        gm.MainMenuUI.GetComponent<CanvasRenderer>().SetAlpha(Moonlit ? 0.34f : 1f);
+        if (face == null) face = new PlayerFace();
+        face.SetTheme(themeFx);
+        if (slate == null)
+        {
+            // One set for the entire pool. Don't change the theme assets in Play mode.
+            slate = new Material(Resources.Load<Shader>("WallRushGate"));
+            opening = new Material(slate);
+            opening.SetFloat("_Opening", 1f);
+            edgeLight = new Material(opening);
+            edgeLight.SetFloat("_Opening", 2f);
+            edgeLight.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            edgeLight.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            edgeLight.SetFloat("_ZWrite", 0f);
+            edgeLight.renderQueue = (int)RenderQueue.Transparent - 15;
+        }
+        Texture artwork = Resources.Load<Texture2D>(Moonlit ? "MoonGate" : "WorldGates");
+        slate.mainTexture = opening.mainTexture = artwork;
+        slate.color = solid;
+        opening.color = hole;
+        int index = (int)themeFx.world - 2;
+        Vector4 tile = Moonlit ? new Vector4(1, 1, 0, 0)
+            : new Vector4(0.5f, 0.25f, 0.5f * (index % 2), 0.75f - 0.25f * (index / 2));
+        slate.SetVector("_Tile", tile);
+        opening.SetVector("_Tile", tile);
+        edgeLight.SetColor("_Light", Moonlit ? Color.clear : themeFx.trailColor);
+        edgeLight.SetFloat("_Contrast", themeFx.Pale ? 1f : 0f);
+        ApplyWallStyle();
+        gatePulse = 0f;
+        if (body != null) ApplyBodyStyle();
         ThemeSfx.Load(theme.themeID);
-        sides.SetTheme(themeFx, Accent, IsLight);
+        sides.SetTheme(themeFx, IsLight);
         Transform holder = ThemeManager.Instance.themeBackgroundObject.transform;
-        parallax.SetBackground(holder.childCount > 0 ? holder.GetChild(holder.childCount - 1) : null);
+        parallax.SetBackground(!Moonlit && holder.childCount > 0 ? holder.GetChild(holder.childCount - 1) : null, themeFx.world);
 
-        // Dark themes get a white-hot outline; pale themes need a deep one to stand out from the road
-        Color.RGBToHSV(hole, out float ph, out float ps, out _);
-        outline = IsLight ? Color.HSVToRGB(ph, Mathf.Clamp(ps * 1.3f, 0.55f, 0.9f), 0.5f) : Color.Lerp(Accent, Color.white, 0.65f);
-        rimMat.color = IsLight ? Color.white : Color.Lerp(Accent, Color.white, 0.55f);
-
-        trackMat.color = WithAlpha(Accent, IsLight ? 0.6f : 0.35f);
-        trimHoleMat.color = Color.Lerp(Accent, Color.white, 0.35f);
-        trimSolidMat.color = IsLight ? Color.Lerp(solid, Color.white, 0.55f) : Color.Lerp(solid, Accent, 0.45f);
-
-        SetColor(linesLeft, WithAlpha(Accent, 0.5f));
-        SetColor(linesRight, WithAlpha(Accent, 0.5f));
-        SetColor(motes, WithAlpha(Accent, 0.7f));
         SetColor(sparks, Color.Lerp(Accent, Color.white, 0.3f));
 
         debrisSolid.GetComponent<ParticleSystemRenderer>().sharedMaterial = theme.solidWallMaterial;
@@ -128,6 +165,8 @@ public class GameJuice : MonoBehaviour
 
     public void OnRunStart()
     {
+        sides.ResetAir();
+        gatePulse = 0f;
         noteIndex = smashCount = 0;
         lastX = gm.player.position.x;
         tilt = squash = squashVel = shake = fovKick = 0f;
@@ -135,6 +174,10 @@ public class GameJuice : MonoBehaviour
 
     public void OnRunEnd()
     {
+        sides.ResetAir();
+        gatePulse = 0f;
+        fovKick = 0f;
+        if (cam != null) cam.fieldOfView = baseFov;
         shake = 0f;
         body = null;
         trail.Hide();
@@ -142,9 +185,11 @@ public class GameJuice : MonoBehaviour
 
     public void OnWallPassed(bool closeCall)
     {
+        sides.GatePulse();
+        gatePulse = closeCall ? 1f : 0.7f;
         Vector3 p = gm.player.position;
-        Burst(sparks, p, closeCall ? 26 : 14);
-        PlayRing(p, closeCall ? 4.2f : 3f);
+        Burst(sparks, p, closeCall ? 14 : 8);
+        PlayRing(p, closeCall ? 3.3f : 2.5f);
         Punch(closeCall ? 5f : 3f);
         fovKick = closeCall ? 2.5f : 1.5f;
 
@@ -155,11 +200,12 @@ public class GameJuice : MonoBehaviour
 
     public void OnWallSmashed(Vector3 position)
     {
+        sides.GatePulse();
         Burst(debrisSolid, position + Vector3.forward * 0.5f, 34);
         Burst(debrisHole, position + Vector3.forward * 0.5f, 18);
         Burst(sparks, gm.player.position, 24);
         PlayRing(gm.player.position, 6f);
-        shake = Mathf.Max(shake, 0.22f);
+        shake = Mathf.Max(shake, 0.045f);
         fovKick = 3f;
         Punch(6f);
         ThemeSfx.Hit(ThemeSfx.Smash, 0.95f, 0.94f + Mathf.Min(smashCount++, 8) * 0.025f); // each smash a little higher
@@ -203,12 +249,37 @@ public class GameJuice : MonoBehaviour
 
     public void OnRushEnd() { PlayRing(gm.player.position, 4f); }
 
-    /// <summary>Adds a bright edge to a pooled wall segment (once) so walls read clearly on every theme.</summary>
+    private void ApplyWallStyle()
+    {
+        appliedWall = Moonlit ? citadelWall : CitadelWall.AmethystSilver;
+        slate.SetFloat(WallStyle, (float)appliedWall);
+        opening.SetFloat(WallStyle, (float)appliedWall);
+        edgeLight.SetFloat(WallStyle, (float)appliedWall);
+    }
+
+    /// <summary>Refresh pooled wall visuals before GameManager applies any new-best override.</summary>
     public void DecorateWall(GameObject segment, bool isHole)
     {
-        if (segment.transform.Find("Trim") != null) return;
-
-        GameObject go = NewMesh("Trim", segment.transform, isHole ? holeTrim : solidTrim, isHole ? trimHoleMat : trimSolidMat, 0);
+        Transform trim = segment.transform.Find("Trim");
+        segment.GetComponent<MeshRenderer>().sharedMaterial = isHole ? opening : slate;
+        if (!isHole)
+        {
+            if (trim != null) trim.gameObject.SetActive(false);
+            return;
+        }
+        if (!gateTrims.TryGetValue(segment.tag, out Mesh mesh))
+        {
+            mesh = MoonlitCauseway.GateTrim(segment.tag);
+            gateTrims.Add(segment.tag, mesh);
+        }
+        if (trim != null)
+        {
+            trim.gameObject.SetActive(true);
+            trim.GetComponent<MeshFilter>().sharedMesh = mesh;
+            trim.GetComponent<MeshRenderer>().sharedMaterial = edgeLight;
+            return;
+        }
+        GameObject go = NewMesh("Trim", segment.transform, mesh, edgeLight, 0);
         go.layer = segment.layer;
     }
 
@@ -223,26 +294,37 @@ public class GameJuice : MonoBehaviour
         bool rush = fever.Active;
         float speed = running ? gm.EffectiveSpeed : 5f;
         float speed01 = Mathf.InverseLerp(15f, 50f, speed);
+        if (edgeLight != null)
+        {
+            if (Moonlit && appliedWall != citadelWall) ApplyWallStyle();
+            gatePulse = Mathf.MoveTowards(gatePulse, 0f, dt * 3.25f);
+            edgeLight.SetFloat(GatePulse, gatePulse);
+        }
 
         beat = BeatClock.Pulse;
-        sides.Tick(speed, beat, rush);
+        sides.Tick(speed, rush, running && !gm.CrashPending);
         parallax.Tick(gm.player.position.x, cam, running ? speed01 : 0f, rush);
-        trackMat.color = WithAlpha(Accent, (IsLight ? 0.55f : 0.32f) + beat * 0.3f);
-
-        // Road: one static mesh, wrapped every DashSpacing units
+        trackMat.color = Moonlit ? new Color(0.76f, 0.69f, 1f, 0.21f + beat * 0.04f)
+            : WithAlpha(IsLight ? themeFx.trailColor : Accent, (IsLight ? 0.44f : 0.25f) + beat * 0.05f);
         scroll = Mathf.Repeat(scroll + speed * dt, DashSpacing);
         trackFx.position = new Vector3(0f, TrackY, -scroll);
 
-        float lines = running ? Mathf.Lerp(5f, 26f, speed01) + (rush ? 35f : 0f) : 0f;
-        SetLines(linesLeft, lines, speed);
-        SetLines(linesRight, lines, speed);
-
         Color glowColor = rush ? Color.HSVToRGB(Mathf.Repeat(Time.time * 0.8f, 1f), 0.55f, 1f) : Accent;
         glowMat.color = WithAlpha(glowColor, rush ? 0.75f : (IsLight ? 0.55f : 0.4f) + pulse * 0.35f);
+        if (themeFx != null && !rush)
+        {
+            Color passColor = Color.Lerp(themeFx.trailColor, Moonlit ? new Color(0.79f, 0.83f, 1f) : themeFx.lamp, gatePulse);
+            glowMat.color = WithAlpha(passColor, 0.25f + pulse * 0.16f + gatePulse * 0.35f);
+        }
         pulse = Mathf.MoveTowards(pulse, 0f, dt * 3f);
 
         AnimatePlayer(dt, running, rush, speed01, glowColor);
         AnimateCamera(running, rush, speed01);
+    }
+
+    private void ApplyBodyStyle()
+    {
+        face.Attach(bodyRenderer);
     }
 
     private void AnimatePlayer(float dt, bool running, bool rush, float speed01, Color glowColor)
@@ -263,8 +345,8 @@ public class GameJuice : MonoBehaviour
             body = current;
             bodyScale = body.localScale;
             bodyAge = 0f;
-            bodyRenderer = body.GetComponent<Renderer>();
-            bodyRenderer.sharedMaterials = new[] { bodyRenderer.sharedMaterial, outlineMat, rimMat };
+            bodyRenderer = body.GetComponent<SkinnedMeshRenderer>();
+            ApplyBodyStyle();
             lastX = p.position.x;
         }
 
@@ -275,24 +357,20 @@ public class GameJuice : MonoBehaviour
         glow.localScale = Vector3.one * (2.6f + pulse * 1.2f) * s;
         shadow.position = new Vector3(pos.x, TrackY + 0.005f, pos.z);
         shadow.localScale = Vector3.one * 2.1f * s;
-        halo.position = pos + new Vector3(0f, 0f, 0.7f);
+        halo.position = pos + new Vector3(0f, 0f, -0.15f);
         halo.localScale = Vector3.one * (3.6f + pulse * 0.8f + beat * 0.35f);
-        haloMat.color = IsLight ? WithAlpha(outline, 0.3f) : WithAlpha(glowColor, rush ? 0.6f : 0.34f + beat * 0.1f);
+        halo.localScale *= 0.78f;
+        haloMat.color = WithAlpha(rush ? glowColor : themeFx.trailColor, 0.16f + beat * 0.045f);
 
         if (dt <= 0f) return; // paused
 
         // Outline, edge light and trail appear once the body has dissolved in, and go out on a crash
         bodyAge = gm.CrashPending ? 0f : bodyAge + dt;
         float shown = Mathf.Clamp01((bodyAge - 0.35f) * 4f);
-        Bounds bounds = bodyRenderer.bounds;
-        outlineMat.SetVector(PropCenter, bounds.center);
-        outlineMat.SetFloat(PropWidth, outlineWidth * shown * (1f + beat * 0.25f + pulse * 0.3f));
-        outlineMat.color = rush ? Color.Lerp(glowColor, Color.white, 0.35f) : outline;
-        rimMat.SetVector(PropCenter, bounds.center);
-        rimMat.SetFloat(PropRadius, Mathf.Max(0.2f, bounds.extents.x, bounds.extents.y));
-        rimMat.color = WithAlpha(rimMat.color, 0.85f * shown);
-        TrailStyle style = trailStyle != TrailStyle.Auto || themeFx == null ? trailStyle : themeFx.trail;
-        trail.Draw(style, pos, controller.ShapeIndex, themeFx != null && themeFx.trailColor.a > 0f ? themeFx.trailColor : glowColor, shown, speed01, rush);
+        face.Draw(shown, rush || controller.IsImmortal);
+        TrailStyle style = trailStyle == TrailStyle.Auto ? themeFx.trail : trailStyle;
+        trail.Draw(style, themeFx.world, pos, controller.ShapeIndex,
+            themeFx.trailColor.a > 0f ? themeFx.trailColor : glowColor, shown, speed01, rush);
 
         // Lean into lane changes
         float vx = (pos.x - lastX) / dt;
@@ -314,9 +392,10 @@ public class GameJuice : MonoBehaviour
     private void AnimateCamera(bool running, bool rush, float speed01)
     {
         if (cam == null) return;
-        float udt = Time.timeScale > 0f ? Time.unscaledDeltaTime : 0f;
+        float udt = Time.deltaTime;
 
         float target = baseFov + (running ? speed01 * speedFov + (rush ? rushFov : 0f) : 0f);
+        if (running) target += 1.7f * speed01;
         fovKick = Mathf.MoveTowards(fovKick, 0f, udt * 14f);
         cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, target + fovKick, 1f - Mathf.Exp(-7f * udt));
 
@@ -325,7 +404,7 @@ public class GameJuice : MonoBehaviour
         if (bg != null)
         {
             float widen = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Tan(baseFov * 0.5f * Mathf.Deg2Rad);
-            float s = Mathf.Max(1f, 1f + (widen - 1f) * 1.5f) * 1.03f;
+            float s = Moonlit ? 1f : Mathf.Max(1f, 1f + (widen - 1f) * 1.5f) * 1.03f;
             bg.localScale = new Vector3(s, s, 1f);
             bg.localPosition = new Vector3(0f, -1f * (1f - s), 0f); // keep y = -1 (road level) fixed
         }
@@ -349,14 +428,6 @@ public class GameJuice : MonoBehaviour
         main.startColor = c;
     }
 
-    private static void SetLines(ParticleSystem ps, float rate, float speed)
-    {
-        var emission = ps.emission;
-        emission.rateOverTime = rate;
-        var main = ps.main;
-        main.startSpeed = 25f + speed * 1.3f;
-    }
-
     private static void Burst(ParticleSystem ps, Vector3 position, int count)
     {
         ps.transform.position = position;
@@ -378,7 +449,9 @@ public class GameJuice : MonoBehaviour
         {
             float k = t / time;
             ring.localScale = Vector3.one * Mathf.Lerp(1f, size, FxFactory.OutCubic(k));
-            ringMat.color = WithAlpha(Color.Lerp(Accent, Color.white, 0.4f), (1f - k) * 0.9f);
+            Color light = Color.Lerp(Accent, Color.white, 0.4f);
+            if (gatePulse > 0f) light = Color.Lerp(light, Moonlit ? new Color(0.89f, 0.84f, 1f) : themeFx.lamp, gatePulse);
+            ringMat.color = WithAlpha(light, (1f - k) * 0.69f);
             yield return null;
         }
         ring.gameObject.SetActive(false);
@@ -392,28 +465,24 @@ public class GameJuice : MonoBehaviour
     private void Build()
     {
         Shader fx = Resources.Load<Shader>("WallRushFx");
-        Shader trim = Resources.Load<Shader>("WallRushTrim");
         Texture2D dot = FxFactory.SoftDot();
 
         softMat = new Material(fx) { mainTexture = dot };
         glowMat = new Material(fx) { mainTexture = dot };
         haloMat = new Material(fx) { mainTexture = dot };
         trailMat = new Material(fx);
-        outlineMat = new Material(Resources.Load<Shader>("WallRushOutline"));
-        rimMat = new Material(Resources.Load<Shader>("WallRushRimLight"));
         ringMat = new Material(fx) { mainTexture = FxFactory.Ring() };
         trackMat = new Material(fx);
         trackMat.SetFloat(PropFadeNear, 18f);
         trackMat.SetFloat(PropFadeFar, 68f);
-        trimHoleMat = new Material(trim);
-        trimSolidMat = new Material(trim);
         var shadowMat = new Material(fx) { mainTexture = dot, color = new Color(0f, 0f, 0f, 0.6f) };
         shadowMat.SetFloat(PropDstBlend, (float)BlendMode.OneMinusSrcAlpha);
 
         Transform root = new GameObject("GameJuice (runtime)").transform;
 
         // Sorting orders already used by the scene: Floor = 1, Track = 2, side objects = 3
-        trackFx = NewMesh("RoadMarkings", root, BuildTrackMesh(), trackMat, 3).transform;
+        laneDividers = BuildTrackMesh();
+        trackFx = NewMesh("RoadMarkings", root, laneDividers, trackMat, 3).transform;
         Mesh flat = QuadMesh(Vector3.right * 0.5f, Vector3.forward * 0.5f);
         shadow = NewMesh("PlayerShadow", root, flat, shadowMat, 4).transform;
         glow = NewMesh("PlayerGlow", root, flat, glowMat, 5).transform;
@@ -425,36 +494,6 @@ public class GameJuice : MonoBehaviour
         shadow.gameObject.SetActive(false);
         glow.gameObject.SetActive(false);
         ring.gameObject.SetActive(false);
-
-        // Wall trims are in wall-segment local space: segment scale 100,100,25 = 2 x 2 x 0.5 world units
-        const float e = 0.0101f, w = 0.0008f, d = 0.0204f;
-        Bounds Bar(float x0, float y0, float x1, float y1)
-        {
-            var b = new Bounds();
-            b.SetMinMax(new Vector3(x0, y0, -d * 0.5f), new Vector3(x1, y1, d * 0.5f));
-            return b;
-        }
-        holeTrim = FxFactory.Boxes("HoleTrim", Bar(-e, -e, e, -e + w), Bar(-e, e - w, e, e), Bar(-e, -e, -e + w, e), Bar(e - w, -e, e, e));
-        // Segments are rotated 180 degrees on Z, so local -Y is the top edge
-        solidTrim = FxFactory.Boxes("SolidTrim", Bar(-e, -e, e, -e + w * 0.7f));
-
-        linesLeft = NewParticles("SpeedLinesL", root, softMat, 10, 120, 0.9f, 60f, 0.05f);
-        linesRight = NewParticles("SpeedLinesR", root, softMat, 10, 120, 0.9f, 60f, 0.05f);
-        SetupLines(linesLeft, -8.5f);
-        SetupLines(linesRight, 8.5f);
-
-        motes = NewParticles("Motes", root, softMat, 9, 60, 7f, 2.5f, 0.14f);
-        motes.transform.SetPositionAndRotation(new Vector3(0f, 4f, -15f), Quaternion.Euler(0f, 180f, 0f));
-        SetBox(motes, new Vector3(18f, 9f, 40f));
-        var motesMain = motes.main;
-        motesMain.startSize = new ParticleSystem.MinMaxCurve(0.07f, 0.22f);
-        var motesEmission = motes.emission;
-        motesEmission.rateOverTime = 7f;
-        var noise = motes.noise;
-        noise.enabled = true;
-        noise.strength = 0.5f;
-        noise.frequency = 0.3f;
-        FadeInOut(motes);
 
         sparks = NewParticles("Sparks", root, softMat, 11, 250, 0.6f, 8f, 0.28f);
         var sparksMain = sparks.main;
@@ -487,7 +526,6 @@ public class GameJuice : MonoBehaviour
         return go;
     }
 
-    /// <summary>Dashes on the lane dividers (x = +-1) and lines on the track borders (x = +-3).</summary>
     private static Mesh BuildTrackMesh()
     {
         var verts = new List<Vector3>();
@@ -508,11 +546,6 @@ public class GameJuice : MonoBehaviour
         {
             Quad(-1f, 0.04f, z, z + 2.4f, 1f);
             Quad(1f, 0.04f, z, z + 2.4f, 1f);
-            Quad(-3.05f, 0.11f, z, z + 3f, 1f);
-            Quad(3.05f, 0.11f, z, z + 3f, 1f);
-            // Split per spacing so the distance fade (computed per vertex) stays smooth
-            Quad(-3.05f, 0.03f, z, z + DashSpacing, 0.8f);
-            Quad(3.05f, 0.03f, z, z + DashSpacing, 0.8f);
         }
 
         var mesh = new Mesh { name = "RoadMarkings" };
@@ -580,17 +613,6 @@ public class GameJuice : MonoBehaviour
         r.renderMode = ParticleSystemRenderMode.Mesh;
         r.mesh = mesh;
         return ps;
-    }
-
-    private static void SetupLines(ParticleSystem ps, float x)
-    {
-        ps.transform.SetPositionAndRotation(new Vector3(x, 3.5f, 22f), Quaternion.Euler(0f, 180f, 0f));
-        SetBox(ps, new Vector3(9f, 8f, 4f));
-        var r = ps.GetComponent<ParticleSystemRenderer>();
-        r.renderMode = ParticleSystemRenderMode.Stretch;
-        r.lengthScale = 1f;
-        r.velocityScale = 0.045f;
-        FadeInOut(ps);
     }
 
     internal static void SetBox(ParticleSystem ps, Vector3 size)
