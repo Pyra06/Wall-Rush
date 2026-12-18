@@ -34,7 +34,7 @@ public sealed class ThemeFx
 
     private static readonly Dictionary<string, ThemeFx> Table = new()
     {
-        ["Theme (1)"] = new(World.Citadel, 0x181433, 0x463f7f, 0x402463, 0x3d3658, 0xa3a0d4, 0xffd790, 0xa58dff, TrailStyle.Starlight),
+        ["Theme (1)"] = new(World.Citadel, 0x181433, 0x463f7f, 0x402463, 0x3d3658, 0xa3a0d4, 0xffd790, 0xa58dff, TrailStyle.Signature),
         ["Theme (2)"] = new(World.Alpine, 0xd7dbe4, 0x707989, 0x9ea8b8, 0x525e72, 0xe0e6ee, 0xb8d2ed, 0x1976e5, TrailStyle.SpeedStreaks, Ambient.Snow),
         ["Theme (3)"] = new(World.Cove, 0x542839, 0x291637, 0x53203d, 0xad5a39, 0xf8bd69, 0xff922d, 0xff9141, TrailStyle.TwinLines, Ambient.Embers, 0xff9f44),
         ["Theme (4)"] = new(World.Orbit, 0x141932, 0x422139, 0x25446a, 0x384462, 0x5cddff, 0x47e5ff, 0x62dbff, TrailStyle.EnergyRibbon, Ambient.Spores, 0x88dfff),

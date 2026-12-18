@@ -39,7 +39,8 @@ public class GameManager : MonoBehaviour
     private const float StarDespawnOffset = -10f; // stars this far behind the player are returned to the pool
     private int continueTimes = 0;
     private int showAdAt = 2;          // show the rewarded-interstitial every N games
-    private int requiredStars = 1;     // TODO(balance): cost (in diamonds) to continue a run
+    private int requiredStars = 50;    // diamonds to continue a run (shown on the button by GameHud; a good run earns ~40)
+    public int ContinueCost => requiredStars;
     private int starCount = 0;         // diamonds collected this run
     private int holePosition = 0;      // lane index (0/1/2) of the last spawned hole, used to place diamonds
     private int currentScore = 0;
@@ -329,7 +330,7 @@ public class GameManager : MonoBehaviour
     /// <summary>Returns every piece of a wall (hole wall, filled walls, best-score labels, holder) to its pool.</summary>
     private void DespawnWallParts(WallParts wp)
     {
-        if (wp.holder != null) wallDistances.Remove(wp.holder);
+        if (wp.holder != null) { wallDistances.Remove(wp.holder); wallRiseAge.Remove(wp.holder); }
 
         // Despawn hole wall
         if (wp.holeWall != null)
@@ -375,6 +376,8 @@ public class GameManager : MonoBehaviour
         wallCountTillNewBest++;
 
         wallDistances[currentWall] = 0f;
+        wallRiseAge.Remove(currentWall);
+        currentWall.transform.position += Vector3.down * 60f; // hidden until it rises out of the road (MoveWall)
 
         SpawnSubWalls(currentWall);
 
@@ -635,6 +638,9 @@ public class GameManager : MonoBehaviour
     // NOTE: the old "wind particle" system (SpawnWindSide / WindMover) was removed from here while it was
     // commented out. See WindMover.cs and Assets/Prefabs/WindParticle if it needs to come back.
 
+    private const float WallRiseTime = 0.3f, WallRiseDepth = 3.2f, WallRiseZ = 10f, WallRoadY = -1f; // WallRiseZ: where the fog thins (origin is z 27.5)
+    private readonly Dictionary<GameObject, float> wallRiseAge = new();
+
     void MoveWall(GameObject wall)
     {
         if (wall == null) return;
@@ -645,6 +651,27 @@ public class GameManager : MonoBehaviour
 
         float speed = travelled < accelerationDistance ? acceleratedSpeed : EffectiveSpeed;
         wall.transform.Translate(speed * Time.deltaTime * Vector3.back);
+
+        // Stay under the road until the fog thins (z = WallRiseZ), then rise over WallRiseTime seconds. z travel is unchanged.
+        Vector3 p = wall.transform.position;
+        wallRiseAge.TryGetValue(wall, out float age);
+        if (p.z <= originPoint.position.z - (27.5f - WallRiseZ))
+        {
+            if (age <= 0f && juice != null) juice.OnWallRise(new Vector3(0f, originPoint.position.y, p.z));
+            age += Time.deltaTime;
+            wallRiseAge[wall] = age;
+        }
+        // Before the rise the wall waits far below the world: the distant ground curves down, so a shallow wait showed it.
+        // Squash and stretch while it pops out: tall and thin, a wide squash on landing, then a damped wobble back to size.
+        float stretch = age > 0f ? 0.5f * Mathf.Exp(-5.5f * age) * Mathf.Cos(17f * age) : 0f;
+        float sy = 1f + stretch, sx = 1f - stretch * 0.55f;
+        wall.transform.localScale = new Vector3(sx, sy, 1f);
+        // Scale about the road surface (y = -1) so the base never floats or sinks.
+        float baseOffset = originPoint.position.y - WallRoadY;
+        float y = age > 0f
+            ? originPoint.position.y - WallRiseDepth * (1f - FxFactory.OutCubic(age / WallRiseTime)) + (sy - 1f) * baseOffset
+            : originPoint.position.y - 60f;
+        wall.transform.position = new Vector3(p.x, y, p.z);
     }
 
     void MoveStar(GameObject star)
@@ -782,6 +809,8 @@ public class GameManager : MonoBehaviour
         text.transform.localPosition = new Vector3(0, -0.75f, 0);
     }
 
+    private static bool playedThisLaunch; // false until the first run after the app opens
+
     public async void ResetGame()
     {
         sideObjectSpawnManager.ClearAllPrefabs();
@@ -790,7 +819,10 @@ public class GameManager : MonoBehaviour
         int gameCount = PlayerPrefs.GetInt("GameCount", 0);
         continueTimes = 0;
 
-        if (gameCount >= showAdAt)
+        // Never on the first run after the app opens: the counter keeps counting and the ad comes on a later run.
+        bool firstRunThisLaunch = !playedThisLaunch;
+        playedThisLaunch = true;
+        if (gameCount >= showAdAt && !firstRunThisLaunch)
         {
             bool adWatched = await adManager.ShowRewardedInterstitialAd();
             if (adWatched)
@@ -961,6 +993,7 @@ public class GameManager : MonoBehaviour
 
         SpawnedWalls.Clear();
         wallDistances.Clear();
+        wallRiseAge.Clear();
 
         sideObjectSpawnManager.ClearAllPrefabs();
     }

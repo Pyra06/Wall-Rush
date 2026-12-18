@@ -122,7 +122,7 @@ public class GameJuice : MonoBehaviour
         trail.pale = IsLight;
         themeFx = ThemeFx.For(theme.themeID);
         // Tint only the menu backdrop. The UI's existing fade, logo and input remain independent.
-        gm.MainMenuUI.GetComponent<CanvasRenderer>().SetAlpha(Moonlit ? 0.34f : 1f);
+        gm.MainMenuUI.GetComponent<CanvasRenderer>().SetAlpha(Moonlit ? 0.75f : 1f); // Theme (1): light blur, the moving scene stays visible
         if (face == null) face = new PlayerFace();
         face.SetTheme(themeFx);
         if (slate == null)
@@ -170,7 +170,13 @@ public class GameJuice : MonoBehaviour
         noteIndex = smashCount = 0;
         lastX = gm.player.position.x;
         tilt = squash = squashVel = shake = fovKick = 0f;
+        entranceStart = Time.time;
     }
+
+    // Run start: the body rises from below the bottom of the screen into its lane while the level begins.
+    private const float EntranceTime = 1.4f;
+    private static readonly Vector3 EntranceFrom = new Vector3(0f, -2.6f, -7f);
+    private float entranceStart = -10f;
 
     public void OnRunEnd()
     {
@@ -235,6 +241,7 @@ public class GameJuice : MonoBehaviour
         Burst(sparks, gm.player.position, 50);
         Burst(debrisHole, gm.player.position, 14);
         ThemeSfx.Hit(ThemeSfx.Death, 0.95f);
+        ThemeSfx.LoopStop();
         noteIndex = 0;
     }
 
@@ -242,12 +249,13 @@ public class GameJuice : MonoBehaviour
     {
         smashCount = 0;
         ThemeSfx.Phrase(ThemeSfx.Rush, 0.85f);
+        ThemeSfx.LoopStart(ThemeSfx.RushLoop, 0.55f);
         PlayRing(gm.player.position, 8f);
         Burst(sparks, gm.player.position, 50);
         fovKick = 6f;
     }
 
-    public void OnRushEnd() { PlayRing(gm.player.position, 4f); }
+    public void OnRushEnd() { PlayRing(gm.player.position, 4f); ThemeSfx.LoopStop(); }
 
     private void ApplyWallStyle()
     {
@@ -322,9 +330,17 @@ public class GameJuice : MonoBehaviour
         AnimateCamera(running, rush, speed01);
     }
 
+    private static readonly int TopColorId = Shader.PropertyToID("_TopColor"), BottomColorId = Shader.PropertyToID("_BottomColor");
+
     private void ApplyBodyStyle()
     {
         face.Attach(bodyRenderer);
+        // Theme (1): one purple over the whole block (the material's dark top colour split the two roof faces).
+        if (Moonlit && bodyRenderer != null)
+        {
+            Material mat = bodyRenderer.material; // the run's own instance, destroyed in StopGame
+            if (mat.HasProperty(TopColorId) && mat.HasProperty(BottomColorId)) mat.SetColor(TopColorId, mat.GetColor(BottomColorId));
+        }
     }
 
     private void AnimatePlayer(float dt, bool running, bool rush, float speed01, Color glowColor)
@@ -351,8 +367,12 @@ public class GameJuice : MonoBehaviour
         }
 
         float bob = Mathf.Sin(Time.time * 4f) * 0.05f;
-        Vector3 pos = p.position;
-        float s = 1f - bob * 2f;
+        // Run-start entrance: glow, shadow, halo and trail travel with the rising body.
+        float e = Mathf.Clamp01((Time.time - entranceStart) / EntranceTime);
+        e = e * e * (3f - 2f * e); e = 1f - (1f - e) * (1f - e); // gentle start, soft landing
+        Vector3 entrance = EntranceFrom * (1f - e);
+        Vector3 pos = p.position + entrance;
+        float s = (1f - bob * 2f) * e; // ground glow and shadow grow in as the body rises to the road
         glow.position = new Vector3(pos.x, TrackY + 0.01f, pos.z);
         glow.localScale = Vector3.one * (2.6f + pulse * 1.2f) * s;
         shadow.position = new Vector3(pos.x, TrackY + 0.005f, pos.z);
@@ -386,7 +406,7 @@ public class GameJuice : MonoBehaviour
         // Only the visual body moves; the collider lives on the Player Holder and is untouched
         body.localScale = Vector3.Scale(bodyScale, new Vector3(1f + q, 1f - q * 0.8f, 1f + q * 0.5f));
         body.localRotation = Quaternion.Euler(0f, 0f, tilt);
-        body.localPosition = new Vector3(0f, bob, 0f);
+        body.localPosition = new Vector3(0f, bob, 0f) + entrance;
     }
 
     private void AnimateCamera(bool running, bool rush, float speed01)
@@ -426,6 +446,17 @@ public class GameJuice : MonoBehaviour
     {
         var main = ps.main;
         main.startColor = c;
+    }
+
+    /// <summary>A wall breaks out of the road: sparks and road debris across all three lanes.</summary>
+    public void OnWallRise(Vector3 basePosition)
+    {
+        for (int lane = -1; lane <= 1; lane++)
+        {
+            Vector3 p = basePosition + new Vector3(lane * 2f, 0.1f, 0f);
+            Burst(sparks, p, 6);
+            Burst(debrisSolid, p, 5);
+        }
     }
 
     private static void Burst(ParticleSystem ps, Vector3 position, int count)

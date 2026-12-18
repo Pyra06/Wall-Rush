@@ -149,6 +149,8 @@ public class ThemeManager : MonoBehaviour
         }
     }
 
+    private Vector2? gradientScene; // Floor Gradient z position and length scale as set in the scene
+
     private Task ApplyTheme(bool CanPlayMusic)
     {
         if (activeTheme == null) return Task.CompletedTask;
@@ -158,6 +160,23 @@ public class ThemeManager : MonoBehaviour
         {
             gradientRenderer.sprite = activeTheme.gradientSprite;
             gradientRenderer.color = world == World.Alpine ? ThemeFx.RGB(0xbdbaca) : Color.white;
+            // Theme (1): end the floor gradient at z = 8, where the side ground starts curving down;
+            // past that its flat black end showed at the horizon. Other themes keep the scene size.
+            Transform g = gradientRenderer.transform;
+            if (gradientScene == null) gradientScene = new Vector2(g.localPosition.z, g.localScale.y);
+            float length = gradientRenderer.sprite != null ? gradientRenderer.sprite.bounds.size.y : 0f;
+            Vector2 scene = gradientScene.Value;
+            if (world == World.Citadel && length > 0f)
+            {
+                float start = scene.x - length * scene.y * 0.5f, end = 8f;
+                g.localScale = new Vector3(g.localScale.x, (end - start) / length, g.localScale.z);
+                g.localPosition = new Vector3(g.localPosition.x, g.localPosition.y, (start + end) * 0.5f);
+            }
+            else
+            {
+                g.localScale = new Vector3(g.localScale.x, scene.y, g.localScale.z);
+                g.localPosition = new Vector3(g.localPosition.x, g.localPosition.y, scene.x);
+            }
         }
         if (trackRenderer)
         {
@@ -199,9 +218,13 @@ public class ThemeManager : MonoBehaviour
         if (backgroundForSprite != null && activeTheme.popUpBackgroundSprite != null)
             backgroundForSprite.GetComponent<Image>().sprite = activeTheme.popUpBackgroundSprite;
 
-        // Keep the previous track if a theme has no music assigned (Theme (8) currently has none)
-        if (activeTheme.themeMusic != null)
-            musicSource.clip = activeTheme.themeMusic;
+        // A theme's own track in Resources/Music/<themeID> wins over the scene's clip.
+        // Keep the previous track if a theme has no music at all (Theme (8) currently has none).
+        AudioClip themeTrack = Resources.Load<AudioClip>("Music/" + activeTheme.themeID);
+        if (themeTrack == null) themeTrack = activeTheme.themeMusic;
+        if (themeTrack != null)
+            musicSource.clip = themeTrack;
+        musicSource.loop = true; // the scene source has Loop off; short theme tracks must repeat
 
         if (GameJuice.Instance != null) GameJuice.Instance.OnThemeChanged(activeTheme);
 

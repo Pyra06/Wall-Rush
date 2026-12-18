@@ -20,6 +20,7 @@ public static class BeatClock
         new Track("Techno", 98f, 0.579f, -1),
         new Track("battle-of-the-dragons-8037", 170f, 0.351f, -3),
         new Track("tvari-tokyo-cafe-159065", 140f, 0.393f, -2),
+        new Track("Theme (1)", 124f, 0f, 2), // Resources/Music/Theme (1), ElevenLabs, D minor
     };
     private static readonly Track Unknown = new Track("", 120f, 0f, 0);
 

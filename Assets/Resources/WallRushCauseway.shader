@@ -7,6 +7,7 @@ Shader "WallRush/Causeway"
         _Mist ("Distance", Vector) = (0.051,0.017,0.126,1)
         _FarTint ("Horizon transition", Vector) = (0,0,0,0)
         _Lamp ("Light pool", Vector) = (0.39,0.154,0.034,1)
+        _LampX ("Lamp distance from centre", Float) = 3.72
         _Trim ("Edge", Vector) = (0.46,0.31,1,1)
     }
     SubShader
@@ -22,6 +23,7 @@ Shader "WallRush/Causeway"
             #include "CitadelDistance.cginc"
             half _Landscape;
             half3 _Mist, _Lamp, _Trim;
+            float _LampX;
             half4 _FarTint;
             float _Travel;
             float4 _Flow;
@@ -62,8 +64,9 @@ Shader "WallRush/Causeway"
                     // A stationary hill and a moving path share the same pool of warm light.
                     float dz = w.z + 52.0 + _Travel - (w.x < 0 ? 1.5 : 4.5);
                     dz -= 12.0 * floor(dz / 12.0 + 0.5);
-                    float2 r = float2((abs(w.x) - 3.72) * 1.23, dz * 0.74);
-                    half light = saturate(1.0 - 0.35 * dot(r,r));
+                    float2 r = float2((abs(w.x) - _LampX) * 1.23, dz * 0.74);
+                    // Theme (1) sets _LampX = 3.6 and has no light pool on the ground: only the lanterns glow.
+                    half light = _LampX < 3.7 ? 0 : saturate(1.0 - 0.35 * dot(r,r));
                     half ground = 1 - smoothstep(-0.78, -0.53, w.y);
                     color += _Lamp * light * light * ground * saturate(1.0 - (w.z + 34.0) / 34.0);
                     // Only the raised inner bevel catches the travelling pulse.

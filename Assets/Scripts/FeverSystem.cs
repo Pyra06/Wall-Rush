@@ -11,9 +11,9 @@ public class FeverSystem : MonoBehaviour
     public bool feverEnabled = true;
 
     [Header("Meter (0..1)")]
-    public float gainPerWall = 0.06f;
-    public float gainPerCloseCall = 0.06f; // on top of gainPerWall
-    public float gainPerDiamond = 0.1f;
+    public float gainPerWall = 0.02f;   // ~35-50 walls per RUSH (was 0.06, about every 10 walls)
+    public float gainPerCloseCall = 0.02f; // on top of gainPerWall
+    public float gainPerDiamond = 0.04f;
 
     [Header("Rush")]
     public float duration = 5f;
@@ -56,6 +56,7 @@ public class FeverSystem : MonoBehaviour
         Active = false;
         Meter = 0f;
         gm.SpeedMultiplier = 1f;
+        ThemeSfx.LoopStop();
     }
 
     private IEnumerator Rush()

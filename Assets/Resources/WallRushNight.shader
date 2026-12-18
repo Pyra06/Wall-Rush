@@ -59,7 +59,10 @@ Shader "WallRush/Night"
 
                 // Keep the moon clear of the RUSH bar as the vertical FOV widens.
                 float widen = saturate((rcp(abs(UNITY_MATRIX_P._m11)) - 0.57735) * 5.0);
-                float2 moon = (p - float2(0.124 + 0.052*widen, 0.173 + 0.085*widen)) / 0.047;
+                float2 centre = float2(0.124 + 0.052*widen, 0.173 + 0.085*widen);
+                float3 view = mul((float3x3)UNITY_MATRIX_V, ray);
+                float3 viewCentre = mul((float3x3)UNITY_MATRIX_V, float3(centre, sqrt(1 - dot(centre, centre))));
+                float2 moon = (view.xy / -view.z - viewCentre.xy / -viewCentre.z) * (-viewCentre.z / 0.047);
                 float r2 = dot(moon, moon);
                 sky += half3(0.101,0.065,0.24) * exp2(-r2 * 0.45);
                 sky += half3(0.113,0.076,0.215) * exp2(-abs(1-r2) * 4.1) * saturate(moon.x - moon.y * 0.55);

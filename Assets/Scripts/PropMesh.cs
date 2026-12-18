@@ -27,8 +27,16 @@ public class PropMesh
     private static readonly Vector3 LightDir = new Vector3(-0.35f, 0.75f, -0.55f).normalized;
     private static readonly Vector3 MoonDir = new Vector3(0.48f, 0.78f, 0.56f).normalized;
     private bool moonlit;
+    private bool smooth;
+    // Faces meeting at more than this angle keep a crisp edge (box corners, wall tops); rounder parts blend.
+    private const float CreaseCos = 0.1f; // ~84 degrees
+    // 0 = hard facets, 1 = fully round. In between keeps the faceted look but softens the edges.
+    private const float Softness = 0.5f;
+    private List<Color> plain;   // colour before light, per vertex (smooth meshes only)
+    private List<Vector3> faceNormal;
 
-    internal static PropMesh Moonlit() => new PropMesh { moonlit = true };
+    /// <summary>Theme (1) models: moonlit colours and smooth shading. Pass smooth=false for cut gems.</summary>
+    internal static PropMesh Moonlit(bool smooth = true) => new PropMesh { moonlit = true, smooth = smooth };
 
     public Matrix4x4 at = Matrix4x4.identity; // where the next part goes
 
@@ -41,6 +49,7 @@ public class PropMesh
     /// <summary>Surface of revolution. profile = (radius, height) from bottom to top.</summary>
     public PropMesh Lathe(int sides, Color bottom, Color top, float glow, params Vector2[] profile)
     {
+        if (smooth) sides = Rounder(sides);
         for (int r = 0; r < profile.Length - 1; r++)
         {
             Color a = Color.Lerp(bottom, top, r / (float)(profile.Length - 1)), b = Color.Lerp(bottom, top, (r + 1f) / (profile.Length - 1));
@@ -53,6 +62,7 @@ public class PropMesh
     /// <summary>A tapering tube along a path (stalks, tentacles, ribs, canes).</summary>
     public PropMesh Tube(int sides, float r0, float r1, Color c0, Color c1, float glow, params Vector3[] path)
     {
+        if (smooth) sides = Rounder(sides);
         for (int i = 0; i < path.Length - 1; i++)
         {
             float k0 = i / (float)(path.Length - 1), k1 = (i + 1f) / (path.Length - 1);
@@ -93,7 +103,9 @@ public class PropMesh
 
     public Mesh Build(string name)
     {
+        if (smooth) Smooth();
         var mesh = new Mesh { name = name };
+        if (verts.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
         mesh.SetVertices(verts);
         mesh.SetColors(colors);
         if (motion != null)
@@ -111,6 +123,7 @@ public class PropMesh
         a = at.MultiplyPoint3x4(a); b = at.MultiplyPoint3x4(b); c = at.MultiplyPoint3x4(c); d = at.MultiplyPoint3x4(d);
         Vector3 n = Vector3.Cross(c - a, b - a) + Vector3.Cross(d - a, c - a);
         Vector3 normal = n.normalized;
+        Color rawLow = low, rawHigh = high;
         float light = Mathf.Lerp(0.5f + 0.5f * Vector3.Dot(normal, moonlit ? MoonDir : LightDir), 1f, glow * 0.7f) * 0.75f + 0.3f;
         if (moonlit)
         {
@@ -121,6 +134,14 @@ public class PropMesh
         }
         int i = verts.Count;
         verts.Add(a); verts.Add(b); verts.Add(c); verts.Add(d);
+        if (smooth)
+        {
+            plain ??= new List<Color>(); faceNormal ??= new List<Vector3>();
+            Color lo = rawLow, hi = rawHigh;
+            lo.a = hi.a = glow;
+            plain.Add(lo); plain.Add(lo); plain.Add(hi); plain.Add(hi);
+            for (int k = 0; k < 4; k++) faceNormal.Add(normal);
+        }
         Color l = Lit(low, light, glow), h = Lit(high, light, glow);
         colors.Add(l);
         if (edge.HasValue) l.a = edge.Value;
@@ -129,6 +150,37 @@ public class PropMesh
         if (edge.HasValue) end.a = edge.Value;
         colors.Add(end); colors.Add(h);
         tris.Add(i); tris.Add(i + 2); tris.Add(i + 1); tris.Add(i); tris.Add(i + 3); tris.Add(i + 2);
+    }
+
+    // More sides on round parts so silhouettes stay round too (Theme 1 only)
+    private static int Rounder(int sides) => sides < 5 ? sides : Mathf.Max(8, Mathf.CeilToInt(sides * 1.5f));
+
+    /// <summary>Relight every vertex with the average normal of the faces that share its position (within the crease angle).</summary>
+    private void Smooth()
+    {
+        var groups = new Dictionary<Vector3Int, List<int>>();
+        for (int i = 0; i < verts.Count; i++)
+        {
+            var key = Vector3Int.RoundToInt(verts[i] * 2000f);
+            if (!groups.TryGetValue(key, out var list)) groups[key] = list = new List<int>(6);
+            list.Add(i);
+        }
+        foreach (var list in groups.Values)
+            foreach (int i in list)
+            {
+                Vector3 own = faceNormal[i], sum = Vector3.zero;
+                foreach (int j in list)
+                    if (Vector3.Dot(own, faceNormal[j]) > CreaseCos) sum += faceNormal[j];
+                Vector3 normal = sum.sqrMagnitude > 1e-8f ? Vector3.Lerp(own.normalized, sum.normalized, Softness).normalized : own;
+                Color c = plain[i];
+                float glow = c.a;
+                float light = Mathf.Lerp(0.5f + 0.5f * Vector3.Dot(normal, MoonDir), 1f, glow * 0.7f) * 0.75f + 0.3f;
+                float rim = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(normal, MoonDir)), 4) * 0.34f * (1f - Mathf.Clamp01(glow));
+                c = Color.Lerp(c, new Color32(170, 171, 250, 255), rim);
+                Color lit = Lit(c, light, glow);
+                lit.a = colors[i].a; // keeps edge alpha set by Quad
+                colors[i] = lit;
+            }
     }
 
     // Mesh colours are not converted by Unity, so do it here (the project uses linear colour space)

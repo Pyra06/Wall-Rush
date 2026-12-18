@@ -27,7 +27,8 @@ public sealed class MoonlitCauseway
     private static readonly Color Iris = new Color32(96, 75, 168, 255);
     private static readonly Color Silver = new Color32(177, 175, 228, 255);
     private static readonly Color Ice = new Color32(220, 219, 255, 255);
-    private static readonly Color Flame = new Color32(255, 215, 144, 255);
+    // Same warm orange as FestivalValley's paper lanterns (Candle) and castle windows, so all lights match.
+    private static readonly Color Flame = new Color32(255, 184, 94, 255), Ember = new Color32(232, 112, 48, 255);
 
     public MoonlitCauseway(Transform parent, Texture softDot, ThemeFx theme)
     {
@@ -46,6 +47,7 @@ public sealed class MoonlitCauseway
             masonry.SetVector("_Lamp", theme.lamp.linear * 0.33f);
             masonry.SetVector("_Trim", theme.trim.linear);
         }
+        if (moonlit) masonry.SetFloat("_LampX", LampX); // before the copies, so path, bank and ground all drop the light pool
         landscape = new Material(masonry);
         landscape.SetFloat("_Landscape", 1f);
         ground = new Material(masonry);
@@ -74,7 +76,7 @@ public sealed class MoonlitCauseway
         amber = new Material(Resources.Load<Shader>("WallRushFx")) { mainTexture = softDot };
         amber.SetFloat("_FadeNear", 19f);
         amber.SetFloat("_FadeFar", 65f);
-        lampLight = LampHalos();
+        lampLight = moonlit ? LampHalos(LampX, 0.93f, 0.48f, 0.52f) : LampHalos(3.72f, 0.96f, 1.09f, 1.19f); // Theme (1): small glow on the glass
         for (int i = 0; i < 3; i++)
         {
             Vector3 start = Vector3.forward * (i * Length);
@@ -99,7 +101,7 @@ public sealed class MoonlitCauseway
         rings = Armillary();
         orbit = GameJuice.NewMesh("Orbit", observatory, rings, masonry, 0).transform;
         orbit.localPosition = new Vector3(0, 2.83f, -0.53f);
-        var crystal = PropMesh.Moonlit();
+        var crystal = PropMesh.Moonlit(false);
         crystal.Lathe(6, Iris, Iris, 0.66f, V(0f, -0.87f), V(0.4f, 0.08f));
         crystal.Lathe(6, Ice, Ice, 0.96f, V(0.4f, 0.08f), V(0f, 0.83f));
         gem = crystal.Build("Suspended star");
@@ -190,7 +192,7 @@ public sealed class MoonlitCauseway
             return;
         }
         observatory.localPosition = new Vector3(7.74f, -1f, landmarkZ);
-        amber.color = new Color(1f, 0.69f, 0.31f, 0.5f + Mathf.Sin(t * 2.3f) * 0.022f);
+        amber.color = new Color(1f, 0.51f, 0.2f, 0.9f + Mathf.Sin(t * 2.3f) * 0.04f); // castle window glow colour
         orbit.localRotation = Quaternion.Euler(15f, t * 50f, 24f);
         heart.localPosition = orbit.localPosition + Vector3.up * (0.11f * Mathf.Sin(t * 2.4f));
         heart.localRotation = Quaternion.Euler(0f, -t * 64f, 0f);
@@ -371,7 +373,7 @@ public sealed class MoonlitCauseway
             }
             for (float z = side < 0 ? 1.5f : 4.5f; z < Length; z += 12f)
             {
-                Lamp(m, 3.72f * side, z);
+                Lamp(m, LampX * side, z); // centred on the stone strip (3.26..3.94)
                 m.at = Matrix4x4.TRS(new Vector3(3.59f * side, 0.208f, Mathf.Repeat(z + 6f, Length)),
                     Quaternion.identity, new Vector3(1f, 1f, 1.86f));
                 Vector3 Arc(float a, float radius) => new(radius * Mathf.Sin(a) - 0.055f, 0f, 0.18f * Mathf.Cos(a));
@@ -386,12 +388,14 @@ public sealed class MoonlitCauseway
         return m.Build("Beveled footpaths");
     }
 
+    private const float LampX = 3.6f; // keep in sync with WallRushCauseway.shader
+
     private static void Lamp(PropMesh m, float x, float z)
     {
         m.Move(x, 0.2f, z);
         m.Lathe(6, Stone, Stone, 0, V(0.31f, 0), V(0.27f, 0.12f), V(0.16f, 0.17f), V(0.12f, 0.36f), V(0.27f, 0.47f));
         m.Lathe(6, Silver, Silver, 0.2f, V(0.27f, 0.47f), V(0.29f, 0.51f));
-        m.Lathe(6, Flame, Flame, 1f, V(0.17f, 0.51f), V(0.21f, 0.95f));
+        m.Lathe(6, Flame, Ember, 1f, V(0.17f, 0.51f), V(0.21f, 0.95f));
         m.Lathe(6, Ink, Ink, 0, V(0.33f, 0.95f), V(0.21f, 1.04f), V(0.04f, 1.28f));
         m.Lathe(6, Silver, Silver, 0.24f, V(0.34f, 0.94f), V(0.34f, 0.98f));
         m.Lathe(5, Ice, Ice, 0.3f, V(0.036f, 1.24f), V(0.067f, 1.31f), V(0f, 1.42f));
@@ -405,7 +409,7 @@ public sealed class MoonlitCauseway
 
     }
 
-    private static Mesh LampHalos()
+    private static Mesh LampHalos(float x, float y, float width, float height)
     {
         var vertices = new List<Vector3>();
         var colors = new List<Color>();
@@ -414,8 +418,8 @@ public sealed class MoonlitCauseway
         for (int side = -1; side <= 1; side += 2)
             for (float z = side < 0 ? 1.5f : 4.5f; z < Length; z += 12f)
             {
-                Vector3 center = new(3.72f * side, 0.96f, z - 0.28f);
-                Vector3 r = Vector3.right * 1.09f, u = Vector3.up * 1.19f;
+                Vector3 center = new(x * side, y, z - 0.28f);
+                Vector3 r = Vector3.right * width, u = Vector3.up * height;
                 int i = vertices.Count;
                 vertices.Add(center - r - u); vertices.Add(center - r + u);
                 vertices.Add(center + r + u); vertices.Add(center + r - u);

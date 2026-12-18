@@ -9,13 +9,17 @@ using UnityEngine;
 public static class ThemeSfx
 {
     public const string Pass = "pass", Close = "close", Smash = "smash", Move = "move", Morph = "morph",
-                        Diamond = "diamond", Rush = "rush", Death = "death";
+                        Diamond = "diamond", Rush = "rush", Death = "death", RushLoop = "rushloop";
 
     // Minor pentatonic: fits the key of all four songs
     private static readonly int[] Scale = { -12, -9, -7, -5, -2, 0, 3, 5, 7, 10, 12 };
 
     private static readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
     private static string loadedTheme;
+
+    // Themes whose effects are real sounds (whooshes, stone, glass), not notes: played as recorded, never stepped up a scale.
+    private static readonly HashSet<string> Unpitched = new HashSet<string> { "Theme (1)" };
+    private static bool Pitched => !Unpitched.Contains(loadedTheme);
 
     public static int ScaleLength => Scale.Length;
 
@@ -37,10 +41,20 @@ public static class ThemeSfx
     public static void Note(string name, float volume, int scaleStep)
     {
         if (!clips.TryGetValue(name, out AudioClip clip)) return;
+        if (!Pitched) { AudioManager.instance.PlayFx(clip, volume, Random.Range(0.97f, 1.03f)); return; }
         int semitones = Scale[Mathf.Clamp(scaleStep, 0, Scale.Length - 1)] + BeatClock.RootOffset;
         AudioManager.instance.PlayFx(clip, volume, Mathf.Pow(2f, semitones / 12f), BeatClock.DelayToGrid());
     }
 
+    /// <summary>Starts the theme's continuous RUSH sound (if it has one), on top of the music.</summary>
+    public static void LoopStart(string name, float volume)
+    {
+        if (clips.TryGetValue(name, out AudioClip clip)) RushAudio.Begin(clip, volume);
+    }
+
+    /// <summary>Fades the continuous sound out.</summary>
+    public static void LoopStop() { RushAudio.End(); }
+
     /// <summary>A longer musical phrase, only moved to the key of the song.</summary>
-    public static void Phrase(string name, float volume) { Hit(name, volume, Mathf.Pow(2f, BeatClock.RootOffset / 12f)); }
+    public static void Phrase(string name, float volume) { Hit(name, volume, Pitched ? Mathf.Pow(2f, BeatClock.RootOffset / 12f) : 1f); }
 }

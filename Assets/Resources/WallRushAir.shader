@@ -16,7 +16,7 @@ Shader "WallRush/Festival Air"
             #include "UnityCG.cginc"
             float4 _Flow; // normalized distance, speed, RUSH, gate pulse
             half4 _Tint;
-            struct v2f { float4 pos : SV_POSITION; half2 uv : TEXCOORD0; half4 color : COLOR; };
+            struct v2f { float4 pos : SV_POSITION; half2 uv : TEXCOORD0; half4 color : COLOR; float2 screen : TEXCOORD1; };
             v2f vert(float4 v : POSITION, float4 seed : TEXCOORD0)
             {
                 float speed = _Flow.y;
@@ -33,6 +33,7 @@ Shader "WallRush/Festival Air"
                 v2f o;
                 o.pos = float4(p.x, p.y * _ProjectionParams.x, 0, 1);
                 o.uv = v.xy;
+                o.screen = p;
                 float fade = smoothstep(0.02, 0.45, t) * (1 - smoothstep(0.74, 1.0, t));
                 float amount = saturate((0.32 + speed * 0.41 + pulse * 0.31 + lift * 0.14 - seed.z) * 12);
                 half3 tint = lerp(half3(0.56,0.36,1), half3(0.61,0.81,1), saturate(seed.w + lift * 0.55));
@@ -44,7 +45,9 @@ Shader "WallRush/Festival Air"
             {
                 half across = saturate(1.0 - abs(i.uv.x));
                 half along = smoothstep(0.0,0.8,i.uv.y) * (1 - smoothstep(0.8,1.0,i.uv.y));
-                return half4(i.color.rgb, i.color.a * across * across * along);
+                // Streaks live only at the left and right edges; never across the play area in the middle.
+                half edge = smoothstep(0.5, 0.85, abs(i.screen.x));
+                return half4(i.color.rgb, i.color.a * across * across * along * edge);
             }
             ENDCG
         }

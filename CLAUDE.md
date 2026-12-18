@@ -74,6 +74,7 @@ Assets/
 ├─ UI_Assets/                      ← generic UI sprites (Setting&Pause, Store, logo, timer)
 ├─ Resources/                      ← WallRush*.shader, CitadelDistance.cginc, MoonGate.png, WorldGates.png, SideNoise.png, RoadsideLibrary.asset
 │  ├─ Sfx/Theme (n)/*.wav          ← pass, close, smash, move, morph, diamond, rush, death. Replace a file to replace the sound
+│  ├─ Music/<themeID>.ogg          ← a theme's own looping track (wins over the scene clip; ElevenLabs). Add a BeatClock row named <themeID>
 │  └─ ShopPreviews/<themeID>.png   ← shop tile and preview pictures (817×481, rounded corners)
 ├─ ScriptableObjects/Theme1.asset  ← EMPTY NewSO asset, unused (themes are a serializable class on ThemeManager)
 ├─ BlurEffect/ (LeTai TranslucentImage, 3rd party)  ├─ GoogleMobileAds/ ├─ ExternalDependencyManager/ ├─ Plugins/ ├─ TextMesh Pro/
@@ -153,7 +154,7 @@ Manager   ThemeManager, GameManager, SideObjectSpawnManager (DISABLED by default
 | **AutoObjectPool** | each OP_* | In `Start()` it collects its children as pooled objects and registers itself. `Spawn(pos[,rot])` un-parents and activates the object, growing the pool by cloning element 0. `Despawn` deactivates the object and re-parents it to the pool. An empty pool returns an empty `<type>_Fallback` GameObject. Also defines `ConditionalFieldAttribute` + editor drawer. |
 | **SideObjectSpawnManager** | Manager (disabled until a run starts) | Scrolling roadside decorations (left/right "side" objects at random X, "road" objects at fixed X ±3.25) from theme pools, with a distance-based sprite alpha fade-in. `OnEnable` → `InitializePrefabs`; `ClearAllPrefabs`. |
 | **ThemeManager** | Manager | `List<Theme> themes` (serializable class: themeID, backgroundObject, gradient/track sprites, solid/hole wall materials, player material, music, 4 button sprites on/off, popup bg, isUnlocked). Persists unlocks + active theme in PlayerPrefs. `"RandomTheme"` picks a random unlocked theme each time `SetActiveTheme()` is called (start, play again, back to menu). `buttonsForSprite` order = Setting, Shop, Retry, Home. |
-| **ShopManager** | ShopPopUp | Theme shop UI: preview, Buy/Select/Selected buttons, tile borders, smooth horizontal snap. Buy cost = `themeCost` (**1 diamond, placeholder**). |
+| **ShopManager** | ShopPopUp | Theme shop UI: preview, Buy/Select/Selected buttons, tile borders, smooth horizontal snap. Buy cost = `themeCost` (**1000 diamonds**, set 2026-12-18). |
 | **ThemeItem** | each shop tile | `themeID = gameObject.name`. Click → `ShopManager.UpdatePreviewAndButtons`. |
 | **UIManager** | Manager | Main-menu enter/exit animations (uses MainMenuUI child **indices** 0/1/2), continue-prompt timer (`duration` 5s, radial fill, tick SFX, "No thanks" appears at 3s), throbbing Watch-Ad button. `StopCoroutine()` (custom, no args) stops the timer. |
 | **UIAnimator** | Manager | Popup scale-in/out + dim background, `ClickDisabler` during anims. `FadeIn/FadeOut(Image)`, `MoveUI(RectTransform)`. Uses unscaled time. Singleton. |
@@ -182,7 +183,8 @@ Manager   ThemeManager, GameManager, SideObjectSpawnManager (DISABLED by default
 | **PlayerTrail** | created by GameJuice | Six existing `TrailStyle` presets (TwinLines, EnergyRibbon, SpeedStreaks, Helix, Echo, Starlight) and an optional `Signature` design for each world in `SignatureTrails.cs`. |
 | **DepthParallax** | created by GameJuice | Background sprite parallax for Themes (2)-(9). Disables `BackgroundParallaxEffect` at runtime. |
 | **BeatClock** | static | Tempo, first beat and key of each song. Add a row when adding music. |
-| **ThemeSfx** | static | Loads and plays `Resources/Sfx/<themeID>`; notes are in the key of the song and snap to the beat. |
+| **ThemeSfx** | static | Loads and plays `Resources/Sfx/<themeID>`; notes are in the key of the song and snap to the beat. Themes in `Unpitched` (Theme (1)) play real sound effects as recorded, never stepped up a scale. |
+| **RushAudio** | added at runtime | Continuous RUSH sound from `Resources/Sfx/<themeID>/rushloop` (fade in/out, pauses with the game). The music is not changed. Themes without a rushloop file are unaffected. |
 | **PressScale** | added to buttons at runtime | Press-down scale feedback. |
 | **RoadsideLibrary** | ScriptableObject in Resources | Roadside prefabs for theme pools that are empty in the scene. Entries: themeID + `PoolType` index + scale + prefabs. |
 | **NewSO** | — | Unused ScriptableObject version of `Theme` (`Theme1.asset` is empty). Candidate to replace the inline theme list. |
@@ -194,7 +196,7 @@ Manager   ThemeManager, GameManager, SideObjectSpawnManager (DISABLED by default
 PlayButton → UIManager.PlayGame → (menu anim 0.3s) → GameManager.ResetGame()
 ResetGame: SideObjectSpawnManager.enabled=true → every 2nd game await AdManager.ShowRewardedInterstitialAd()
            → SpawnWall() → player active → gameRunning=true → PlayerController.PlayerStart() (spawn body, random shape, dissolve-in)
-Update (GameManager): move all wall holders (first 10 units at 150 u/s "slide-in", then wallSpeed), spawn next wall when
+Update (GameManager): move all wall holders (first 10 units at 150 u/s "slide-in", then wallSpeed; each wall stays under the road until z = 10, where the fog thins, then rises 3.2 units over 0.3s with a spark/debris burst and a squash-and-stretch wobble (holder scale, anchored at the road, settles in ~0.7s), `GameJuice.OnWallRise`), spawn next wall when
            current wall is within 10 of the player, move diamonds (despawn 10 behind player).
 Player trigger enter: hole wall + same lane + same shape → WallCrossed() (+1 score, speed ramp, best tracking)
                       otherwise (or solid wall) → dissolve FX + CheckStopGame() → 0.35s → AskContinuePlaying()
@@ -216,7 +218,7 @@ PlayAgain → SetActiveTheme() (re-rolls RandomTheme) → ResetGame().  Home →
 | `HighScore` | int | All-time best (updated live during a run). |
 | `PreviousGameBest` | int | Score of the last finished run (set in StopGame; also bumped live). |
 | `StarCount` | int | Diamond wallet. |
-| `GameCount` | int | Counter for showing the rewarded interstitial (shown when ≥ 2, then reset to 1 if it was watched). |
+| `GameCount` | int | Counter for showing the rewarded interstitial (shown when ≥ 2, then reset to 1 if it was watched). Never shown on the first run after the app opens (`GameManager.playedThisLaunch`). |
 | `Settings` | string(3) | `[music, sfx, vibration]`. **`'0'` = ON, `'1'` = OFF** (inverted!). Default is now `"000"` (see §7). |
 | `ActiveTheme` | string | themeID or `"RandomTheme"`. |
 | `ThemeUnlocked_<themeID>` | int 0/1 | Unlock state. Defaults: Theme (1) and RandomTheme unlocked. |
@@ -298,7 +300,7 @@ Backup of everything before this pass: `Backups/2026-12-16_pre-beautify/` (Scrip
 **Patched:** GameManager, PlayerController, CameraFollow, SideObjectSpawnManager, ThemeManager, AudioManager, UIAnimator, AutoObjectPool.
 
 Behaviour to know about:
-- **RUSH:** +0.06 per wall, +0.06 more for a close call (the last move or morph was within 0.45s of the wall), +0.1 per diamond. Lasts 5s at ≥ 45 u/s, spawns up to 5 bonus diamonds, and only ends when the next wall is ≥ 45 units away. This adds to diamond income, so include it when setting prices.
+- **RUSH:** +0.02 per wall, +0.02 more for a close call (the last move or morph was within 0.45s of the wall), +0.04 per diamond (about 35-50 walls per RUSH; was 0.06/0.06/0.1). Lasts 5s at ≥ 45 u/s, spawns up to 5 bonus diamonds, and only ends when the next wall is ≥ 45 units away. This adds to diamond income, so include it when setting prices.
 - World movement must use `GameManager.EffectiveSpeed` (wallSpeed × SpeedMultiplier), not `wallSpeed`.
 - **Swipes:** a swipe made during a move is buffered for 0.25s. `minSwipeDistance` is scaled by `Screen.width / 1080`.
 - A wall holder can only trigger one reaction, so it cannot score twice or score and kill.
@@ -333,7 +335,7 @@ This earlier pass focused on Theme (5). Its roadside, wall and player treatments
 - Leave a shoulder beyond the lit edge at |X|=4.05. `MoonlitCauseway.BankHeight` has level benches through |X|=11.5, at 14–19 and at 22–31. Check the full canopy and sway envelope, not only each root. The opening theme uses its original 216-unit cycle, three copies of the same grove and a shelf outside the forest and bridge. It does not create `WorldArt`.
 - `PropMesh.AnimateFrom` stores root-relative bend, phase, lift and glint in UV1. `WallRushCauseway` moves tips without moving roots. The fixed skyline and wildlife share one vista material per active world. In Atlantis three groups of 2, 2 and 3 fish follow separate paths and a manta crosses the open water. Negative vertex alpha on vista actors selects wing flex or tail movement. Wildlife transforms and shader time use scaled time, not gameplay RNG. No new meshes or materials are created in `LivingVista.Tick`.
 - The active route persists across replays; switching releases its meshes and materials, not the shared theme assets. RandomTheme renders the resolved theme without changing the saved selection.
-- Three instances share a 72-unit section of footpath and hard-edged scenery, moving at `EffectiveSpeed`. Lanterns repeat every 12 units; keep their phase in sync with `WallRushCauseway.shader` and the batched glass halos. The observatory with rotating armillary rings and floating crystal appears once per 216 units. `PropMesh.Moonlit()` bakes moonlight from the upper right. Negative vertex alpha marks fabric motion.
+- Three instances share a 72-unit section of footpath and hard-edged scenery, moving at `EffectiveSpeed`. Lanterns repeat every 12 units at |X| = `MoonlitCauseway.LampX` (3.6, the middle of the stone strip); keep their phase in sync with `WallRushCauseway.shader` and the batched glass halos. Theme (1) has no light pool on the ground (`_LampX` < 3.7 turns it off): each lantern has a small halo on its glass (`LampHalos(LampX, 0.93, 0.48, 0.52)`). The observatory with rotating armillary rings and floating crystal appears once per 216 units. `PropMesh.Moonlit()` bakes moonlight from the upper right. Negative vertex alpha marks fabric motion.
 - Keep the full sweep of every rolling section in front of fixed architecture. The near and outer sections end before Z=170, with separate space for the moving wildlife and skyline. `CitadelDistance.cginc` bends distant scenery along the same curve as `MoonlitCauseway.Banks`; the ground crest occludes the recycle point. Trees, the viaduct and the rolling props write opaque depth without a dither mask.
 - For future themes, design for a vertical phone viewport, give each theme its own footpath lighting motif, vary the side objects and leave space between special landmarks. Keep modeled props flat-shaded.
 - Keep this a night scene. `ThemeManager` skips the original sprite backdrop for Theme (1). `FestivalValley` keeps four ridges and a spired citadel grounded. The nearer pine banks travel at half speed and the viaduct at a quarter, even in the center lane. Both use 60-unit sections. `WallRushNight` lights the crescent with a shaded terminator and earthshine. The moon masks both drifting star layers. Wisps, aurora and the meteor use scaled time. Four lanterns share meshes; the window and lamp glows are local, not full-screen bloom. The menu shows the same view; `Resources/ShopPreviews/Theme (1).png` is captured without the HUD.
@@ -352,9 +354,9 @@ This earlier pass focused on Theme (5). Its roadside, wall and player treatments
 3. **Real ad IDs are used in development.** Turn on `AdManager.useTestAdUnits` (Inspector) or register test devices while testing.
 4. **Version code.** `AndroidBundleVersionCode` is still `1` and `bundleVersion` is `0.1`. Bump both for every Play upload.
 5. **iOS:** create an AdMob iOS app and units and replace the test IDs in the `UNITY_IPHONE` block. Also set the iOS App ID in GoogleMobileAdsSettings and the iOS bundle identifier (none set).
-6. **Economy placeholders:** `ShopManager.themeCost = 1` and `GameManager.requiredStars = 1` (continue cost). Design real prices (per-theme cost would need a `cost` field on `Theme`). The `StarCount < 1000` cap in `AdManager.GrantReward` is arbitrary.
+6. **Economy:** `ShopManager.themeCost = 1000` and `GameManager.requiredStars = 50` (continue cost, printed over the button's baked "15" by `GameHud.ShowContinuePrice`), both set 2026-12-18. Design real prices (per-theme cost would need a `cost` field on `Theme`). The `StarCount < 1000` cap in `AdManager.GrantReward` is arbitrary.
 7. **Play-test on a device** (see §9). Editor play-testing is done.
-7b. **Continue price mismatch:** the continue button art says **15** diamonds, but `GameManager.requiredStars` charges **1**.
+7b. ~~Continue price mismatch~~ The button now shows the real price over the baked art.
 
 ### P1: content gaps (art is in the project but not hooked up)
 8. **Legacy roadside prefabs only:** `Lamp_left/Right@2x` (Theme 3) and `Trident_left/Right@2x` (Theme 6) have missing sprites. The active 3D routes do not use these.

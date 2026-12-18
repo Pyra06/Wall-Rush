@@ -16,7 +16,7 @@ public class ShopManager : MonoBehaviour
 
     [Header("Economy")]
     [Tooltip("TODO(balance): diamonds needed to unlock a theme. Placeholder value.")]
-    [SerializeField] private int themeCost = 1;
+    [SerializeField] private int themeCost = 1000; // balance: a RUSH pays up to 28 diamonds, walls ~1 per 5
 
     private ThemeManager themeManager;
     private string selectedThemeID;
