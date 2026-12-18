@@ -11,7 +11,7 @@ internal sealed partial class WorldArt
         { "62340150", "10567234", "05376012", "72104536", "41206735", "05734210", "71306245", "42065103" },
         { "07456213", "26130754", "71350426", "05627310", "31256074", "57041236", "10463275", "53271064" },
         { "30471625", "56120437", "01743560", "62501743", "56374120", "24106357", "35172064", "64073512" },
-        { "14670523", "35214670", "52134670", "64702531", "67312054", "42506710", "23460157", "71503462" },
+        { "04203420", "24032403", "41434143", "14341434", "50256052", "25056025", "73437343", "37343734" }, // Reef: coral garden, ruins, wreck, glow grotto
         { "35267104", "60134257", "62437105", "35102647", "30524716", "14760325", "71360254", "02654371" },
         { "60752431", "72430156", "20176435", "74530216", "43201756", "07546321", "70521643", "43627015" },
         { "60471235", "21536470", "23051746", "17046235", "12350647", "04672153", "65372014", "01476253" }
@@ -93,11 +93,7 @@ internal sealed partial class WorldArt
             Glow(0, kind == 4 ? 1.97f : 1.54f, -1.11f, kind is 3 or 5 ? 0xe66bff : 0x82ef70, 1.7f, 0.21f);
             break;
         case World.Reef:
-            if (kind == 3)
-                Glow(0, 1.47f, -1.39f, 0x8cffff, 1.92f, 0.48f);
-            if (kind == 7)
-                Glow(0, 2.53f, -0.63f, 0x26f2fc, 1.74f, 0.51f);
-            break;
+            break; // Reef: the pearls and crystals glow themselves, no light pools
         case World.Fossil:
             if (kind == 3)
                 Glow(0, 1.57f, -1.49f, 0xffac28, 1.36f, 0.57f);
@@ -206,9 +202,7 @@ internal sealed partial class WorldArt
             Rosette(0x64c352, 0, 0.84f * h, 0, 1.68f, seed);
             break;
         case World.Reef:
-            Boulder(0x29486d, 0, 0, 0, 1.64f, h * 1.32f, 4.19f);
-            for (int i = -1; i <= 1; i++)
-                Boulder(i == 0 ? 0xf27779 : 0xe79a79, 0, h * 1.12f, i * 1.28f, 1.36f, 0.26f, 1.19f, 12 * i);
+            new ReefScenery(m, anchor).Mound(seed, h); // long rock ridge with coral growing on it
             break;
         case World.Fossil:
             for (int j = 0; j < 4; j++)
@@ -311,11 +305,7 @@ internal sealed partial class WorldArt
             if (kind == 1 || kind == 4)
                 Starfish(0, 0.12f, 0, 0.92f, kind * 0.72f);
             else
-            {
-                Rosette(0x50d7b2, 0, 0, 0, 1.13f, kind);
-                for (int j = 0; j < 3; j++)
-                    Stud(0xff8487, 0.21f * j, 0.21f + j * 0.18f, -0.33f, 0.14f, 0.16f, 0.8f);
-            }
+                new ReefScenery(m, anchor).Tuft(kind); // soft sea grass and pebbles
             break;
         case World.Fossil:
             if (kind % 2 == 0)

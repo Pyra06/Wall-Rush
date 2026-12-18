@@ -295,12 +295,16 @@ public class GameJuice : MonoBehaviour
 
     #region Per-frame motion
 
+    private float runBlend;
+
     private void LateUpdate()
     {
         float dt = Time.deltaTime;
         bool running = gm.gameRunning;
         bool rush = fever.Active;
-        float speed = running ? gm.EffectiveSpeed : 5f;
+        // The menu drifts at 5; ease the scenery into and out of run speed instead of jumping (about 1.2 s).
+        runBlend = Mathf.MoveTowards(runBlend, running ? 1f : 0f, dt / 1.2f);
+        float speed = Mathf.Lerp(5f, gm.EffectiveSpeed, runBlend * runBlend * (3f - 2f * runBlend));
         float speed01 = Mathf.InverseLerp(15f, 50f, speed);
         if (edgeLight != null)
         {

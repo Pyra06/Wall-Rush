@@ -18,7 +18,7 @@ public static class ThemeSfx
     private static string loadedTheme;
 
     // Themes whose effects are real sounds (whooshes, stone, glass), not notes: played as recorded, never stepped up a scale.
-    private static readonly HashSet<string> Unpitched = new HashSet<string> { "Theme (1)" };
+    private static readonly HashSet<string> Unpitched = new HashSet<string> { "Theme (1)", "Theme (6)" };
     private static bool Pitched => !Unpitched.Contains(loadedTheme);
 
     public static int ScaleLength => Scale.Length;

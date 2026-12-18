@@ -38,6 +38,9 @@ public class PropMesh
     /// <summary>Theme (1) models: moonlit colours and smooth shading. Pass smooth=false for cut gems.</summary>
     internal static PropMesh Moonlit(bool smooth = true) => new PropMesh { moonlit = true, smooth = smooth };
 
+    /// <summary>Soft edges with the normal light (used by Theme (6)).</summary>
+    internal static PropMesh Smoothed() => new PropMesh { smooth = true };
+
     public Matrix4x4 at = Matrix4x4.identity; // where the next part goes
 
     public PropMesh Move(float x, float y, float z, float tiltZ = 0f, float tiltX = 0f, float scale = 1f)
@@ -118,6 +121,41 @@ public class PropMesh
         return mesh;
     }
 
+    /// <summary>
+    /// Appends a ready-made mesh (raw vertex colours, alpha = glow) at the current frame,
+    /// lit the same way as the built shapes. Used for the Theme (6) coral and kelp from ReefKit.
+    /// </summary>
+    internal void Imported(Mesh source, float brightness = 1f)
+    {
+        Vector3[] v = source.vertices, n = source.normals;
+        Color[] c = source.colors;
+        int[] t = source.triangles;
+        int start = verts.Count;
+        bool flip = at.determinant < 0;
+        for (int i = 0; i < v.Length; i++)
+        {
+            Vector3 normal = at.MultiplyVector(n[i]).normalized;
+            Color raw = c.Length == v.Length ? c[i] : Color.white;
+            float glow = raw.a;
+            raw *= brightness;
+            float light = Mathf.Lerp(0.5f + 0.5f * Vector3.Dot(normal, moonlit ? MoonDir : LightDir), 1f, glow * 0.7f) * 0.75f + 0.3f;
+            verts.Add(at.MultiplyPoint3x4(v[i]));
+            colors.Add(Lit(raw, light, glow));
+            if (smooth)
+            {
+                plain ??= new List<Color>(); faceNormal ??= new List<Vector3>();
+                Color keep = raw; keep.a = glow;
+                plain.Add(keep); faceNormal.Add(normal);
+            }
+        }
+        for (int i = 0; i < t.Length; i += 3)
+        {
+            tris.Add(start + t[i]);
+            tris.Add(start + (flip ? t[i + 2] : t[i + 1]));
+            tris.Add(start + (flip ? t[i + 1] : t[i + 2]));
+        }
+    }
+
     internal void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color low, Color high, float glow, float? edge = null)
     {
         a = at.MultiplyPoint3x4(a); b = at.MultiplyPoint3x4(b); c = at.MultiplyPoint3x4(c); d = at.MultiplyPoint3x4(d);
@@ -152,7 +190,7 @@ public class PropMesh
         tris.Add(i); tris.Add(i + 2); tris.Add(i + 1); tris.Add(i); tris.Add(i + 3); tris.Add(i + 2);
     }
 
-    // More sides on round parts so silhouettes stay round too (Theme 1 only)
+    // More sides on round parts so silhouettes stay round too (smooth meshes only)
     private static int Rounder(int sides) => sides < 5 ? sides : Mathf.Max(8, Mathf.CeilToInt(sides * 1.5f));
 
     /// <summary>Relight every vertex with the average normal of the faces that share its position (within the crease angle).</summary>
@@ -174,9 +212,12 @@ public class PropMesh
                 Vector3 normal = sum.sqrMagnitude > 1e-8f ? Vector3.Lerp(own.normalized, sum.normalized, Softness).normalized : own;
                 Color c = plain[i];
                 float glow = c.a;
-                float light = Mathf.Lerp(0.5f + 0.5f * Vector3.Dot(normal, MoonDir), 1f, glow * 0.7f) * 0.75f + 0.3f;
-                float rim = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(normal, MoonDir)), 4) * 0.34f * (1f - Mathf.Clamp01(glow));
-                c = Color.Lerp(c, new Color32(170, 171, 250, 255), rim);
+                float light = Mathf.Lerp(0.5f + 0.5f * Vector3.Dot(normal, moonlit ? MoonDir : LightDir), 1f, glow * 0.7f) * 0.75f + 0.3f;
+                if (moonlit)
+                {
+                    float rim = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(normal, MoonDir)), 4) * 0.34f * (1f - Mathf.Clamp01(glow));
+                    c = Color.Lerp(c, new Color32(170, 171, 250, 255), rim);
+                }
                 Color lit = Lit(c, light, glow);
                 lit.a = colors[i].a; // keeps edge alpha set by Quad
                 colors[i] = lit;

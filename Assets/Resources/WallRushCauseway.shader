@@ -9,6 +9,8 @@ Shader "WallRush/Causeway"
         _Lamp ("Light pool", Vector) = (0.39,0.154,0.034,1)
         _LampX ("Lamp distance from centre", Float) = 3.72
         _Trim ("Edge", Vector) = (0.46,0.31,1,1)
+        _Caustics ("Underwater light (Theme 6)", Float) = 0
+        _Grain ("Surface texture (Theme 6)", Float) = 0
     }
     SubShader
     {
@@ -28,10 +30,33 @@ Shader "WallRush/Causeway"
             float _Travel;
             float4 _Flow;
             float _Seconds;
-            struct v2f { float4 pos : SV_POSITION; half3 tint : COLOR; float3 world : TEXCOORD0; };
+            half _Caustics, _Grain;
+
+            // Value noise for a subtle weathered surface (mottling plus fine speckle), in the mesh's own space so it never slides.
+            float hash3(float3 p) { p = frac(p * 0.3183099 + 0.1); p *= 17.0; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+            float vnoise(float3 x)
+            {
+                float3 i = floor(x), f = frac(x);
+                f = f * f * (3 - 2 * f);
+                return lerp(lerp(lerp(hash3(i), hash3(i + float3(1, 0, 0)), f.x), lerp(hash3(i + float3(0, 1, 0)), hash3(i + float3(1, 1, 0)), f.x), f.y),
+                            lerp(lerp(hash3(i + float3(0, 0, 1)), hash3(i + float3(1, 0, 1)), f.x), lerp(hash3(i + float3(0, 1, 1)), hash3(i + float3(1, 1, 1)), f.x), f.y), f.z);
+            }
+
+            // Warped light web, same pattern as WallRushUnderwater (Theme (6) caustics)
+            float caustic(float2 p, float t)
+            {
+                float2 q = p;
+                q += 0.9 * float2(sin(q.y * 1.7 + t), cos(q.x * 1.3 - t * 0.8));
+                q += 0.55 * float2(sin(q.y * 2.3 - t * 1.1), cos(q.x * 2.1 + t * 0.9));
+                float a = abs(sin(q.x) * sin(q.y));
+                float b = abs(sin(q.x * 1.7 + 1.3) * sin(q.y * 1.7 - 0.7));
+                return pow(saturate(1 - a * 3.0), 5) * 0.75 + pow(saturate(1 - b * 3.5), 6) * 0.45;
+            }
+            struct v2f { float4 pos : SV_POSITION; half3 tint : COLOR; float3 world : TEXCOORD0; float3 obj : TEXCOORD1; };
             v2f vert(float4 vertex : POSITION, half4 color : COLOR, float4 bend : TEXCOORD1)
             {
                 v2f o;
+                o.obj = vertex.xyz;
                 // Negative vertex alpha marks the free edge of the pennant fabric.
                 float wind = saturate(-color.a);
                 vertex.x += wind * 0.052 * sin(2.4 * _Seconds + vertex.x * 2.9);
@@ -75,6 +100,22 @@ Shader "WallRush/Causeway"
                     half sweep = saturate(1.0 - head * (7.0 - _Flow.y * 3.0));
                     half3 glint = lerp(_Trim, half3(0.59, 0.8, 1.0), _Flow.z);
                     color += glint * edge * sweep * _Flow.w * saturate((-w.z - 6.0) * 0.06);
+                }
+                if (_Grain > 0)
+                {
+                    float3 q = i.obj;
+                    half mottle = vnoise(q * 2.3) * 0.65 + vnoise(q * 6.1 + 7.3) * 0.35;
+                    half speck = vnoise(q * 19.0 + 3.1);
+                    half near = 1 - smoothstep(30, 90, w.z - _WorldSpaceCameraPos.z);
+                    color *= 1 + ((mottle - 0.5) * 1.0 + (speck - 0.5) * 0.45) * _Grain * near;
+                }
+                if (_Caustics > 0)
+                {
+                    // Rippling light over every surface: seabed, banks and the reef out to the far sides.
+                    // Pattern follows the travel so it sticks to the moving scenery; fades into the far mist.
+                    float2 p = float2(w.x + w.y * 0.35, w.z + _Travel + w.y * 0.2) * 0.55;
+                    half fade = 1 - smoothstep(60, 150, w.z - _WorldSpaceCameraPos.z);
+                    color += half3(0.62, 1.0, 0.95) * saturate(caustic(p, _Time.y * 0.55)) * _Caustics * fade;
                 }
                 return half4(color, 1);
             }

@@ -570,6 +570,7 @@ public class GameManager : MonoBehaviour
         Vector3 spawnPosition = new Vector3(starX, originPoint.position.y, originPoint.position.z);
 
         GameObject newStar = DiamondPool.Spawn(spawnPosition, Quaternion.Euler(90, 0, 0));
+        DiamondTint.Apply(newStar, ThemeManager.Instance.activeTheme.themeID);
         stars.Add(newStar);
     }
 
@@ -582,7 +583,9 @@ public class GameManager : MonoBehaviour
             // Fresh walls slide 10 units in from the origin, so keep clear of that stretch too
             if (SpawnedWalls[i].holder != null && SpawnedWalls[i].holder.transform.position.z > z - 14f) return false;
         }
-        stars.Add(DiamondPool.Spawn(new Vector3(laneX, originPoint.position.y, z), Quaternion.Euler(90, 0, 0)));
+        GameObject bonus = DiamondPool.Spawn(new Vector3(laneX, originPoint.position.y, z), Quaternion.Euler(90, 0, 0));
+        DiamondTint.Apply(bonus, ThemeManager.Instance.activeTheme.themeID);
+        stars.Add(bonus);
         return true;
     }
 

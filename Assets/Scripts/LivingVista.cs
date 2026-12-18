@@ -45,7 +45,7 @@ internal sealed class LivingVista
         shelves = new Transform[3];
         for (int i = 0; i < shelves.Length; i++)
         {
-            m = new PropMesh();
+            m = world == World.Reef ? PropMesh.Smoothed() : new PropMesh();
             for (int side = -1; side <= 1; side += 2)
             {
                 int k = (i + (side > 0 ? 1 : 0) + (int)world) % 3;
@@ -256,11 +256,9 @@ internal sealed class LivingVista
             m.AnimateFrom(first, p.y + 1, 5, z, 0.19f, 0.24f, 0.22f);
             break;
         case World.Reef:
-            Shelf(p, 2.1f * size, 1.18f * size, 0x164272, 0x236a82);
-            for (int j = -2; j <= 2; j++)
-                Fan(p + new Vector3(j * 0.47f, size * 1.02f, 0.22f * j), (4 - Mathf.Abs(j)) * size, j * 0.41f,
-                    variant == 1 ? 0xf6896e : 0x44bda6);
-            m.AnimateFrom(first, p.y + size, 3.5f * size, x + z, 0.28f);
+            // Same reef models as the verge, larger and sunk into the slope so nothing floats
+            new ReefScenery(m, Matrix4x4.TRS(p + Vector3.down * 0.35f * size, Quaternion.Euler(0, x * 7 + z * 13, 0), Vector3.one * 2.1f * size))
+                .Cluster(variant == 0 ? 0 : variant == 1 ? 4 : 1, x + z);
             break;
         case World.Fossil:
             Bluff(p, 2.5f * size, variant == 1 ? 5.72f : 2.13f * size);
@@ -670,24 +668,8 @@ internal sealed class LivingVista
             for (int k = 0; k < (group == 2 ? 3 : 2); k++)
                 Actor("Swimmer", fish, (group == 2 ? 0.96f : 1.08f) - k * 0.2f);
         }
-        m = new PropMesh();
-        Color blue = RGB(0x243d79), lip = RGB(0x80edff);
-        m.Move(0, 0, 0, -90);
-        m.at *= Matrix4x4.Scale(new(0.52f, 1, 1.3f));
-        m.Lathe(7, blue, RGB(0x479bc5), 0.18f, new(0, -1.64f), new(0.69f, 0.14f), new(0.45f, 0.96f), new(0, 1.28f));
-        m.at = Matrix4x4.identity;
-        m.Tube(5, 0.14f, 0.02f, blue, lip, 0, new(-1.14f, 0, 0), new(-2.68f, -0.1f, 0), new(-4.12f, 0.24f, 0));
-        for (int s = -1; s <= 1; s += 2)
-        {
-            m.at = Matrix4x4.identity;
-            m.Quad(new(1.04f, 0, 0), new(0.17f, 0.2f, s * 1.62f), new(-1.15f, 0.08f, s * 1.61f), new(-1.4f, 0, 0), RGB(0x389fc0), blue, 0,
-                   -0.39f);
-            m.Quad(new(0.17f, 0.2f, s * 1.62f), new(-1.07f, 0.47f, s * 3.08f), new(-1.33f, 0.43f, s * 3.23f), new(-1.15f, 0.08f, s * 1.61f),
-                   blue, lip, -0.39f, -0.98f);
-            m.Move(0.95f, 0.17f, s * 0.43f).Ball(0.092f, lip, lip, 1, 5);
-        }
-        Actor("Manta", Finish("Manta"), 1.27f);
     }
+
 
     private void Swim()
     {
@@ -702,9 +684,5 @@ internal sealed class LivingVista
             float yaw = Mathf.Atan2(-4.25f * Mathf.Cos(t), -span * Mathf.Sin(t)) * Mathf.Rad2Deg;
             actors[i].SetLocalPositionAndRotation(new(x, y, z*0.21f), Quaternion.Euler(0, yaw, 8 * Mathf.Cos(clock * 1.43f + i)));
         }
-        float a = clock * 0.27f - 1.28f;
-        Vector3 center = new(24 * Mathf.Sin(a), 6.56f + 0.41f * Mathf.Cos(a * 2), -6 + 7.8f * Mathf.Cos(a));
-        actors[7].SetLocalPositionAndRotation(
-            new(center.x,center.y,center.z*0.13f), Quaternion.Euler(34 + 8 * Mathf.Sin(clock), Mathf.Atan2(7.8f * Mathf.Sin(a), 24 * Mathf.Cos(a)) * Mathf.Rad2Deg, 6));
     }
 }

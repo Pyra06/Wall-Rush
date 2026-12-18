@@ -11,15 +11,15 @@ public class FeverSystem : MonoBehaviour
     public bool feverEnabled = true;
 
     [Header("Meter (0..1)")]
-    public float gainPerWall = 0.02f;   // ~35-50 walls per RUSH (was 0.06, about every 10 walls)
-    public float gainPerCloseCall = 0.02f; // on top of gainPerWall
-    public float gainPerDiamond = 0.04f;
+    public float gainPerWall = 0.033f;  // ~25 walls per RUSH in normal play (was 0.02, about 41 walls)
+    public float gainPerCloseCall = 0.033f; // on top of gainPerWall
+    public float gainPerDiamond = 0.065f;
 
     [Header("Rush")]
     public float duration = 5f;
     public float rushSpeed = 45f;      // actual speed while rushing (never slower than 1.25x the current speed)
-    public int diamondsPerRush = 28;   // TODO(balance): bonus diamonds laid out during a rush
-    public float diamondSpacing = 5.5f; // world units between them
+    public int diamondsPerRush = 8;    // bonus diamonds per rush (was 28: rush was most of a run's income, themes unlocked in a day)
+    public float diamondSpacing = 14f; // world units between them
 
     /// <summary>Walls further away than this when the rush ends leave the player a normal reaction time.</summary>
     private const float SafeEndDistance = 45f;

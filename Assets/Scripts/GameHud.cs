@@ -20,6 +20,8 @@ public class GameHud : MonoBehaviour
     private Sprite pill, dot;
 
     private TextMeshProUGUI diamondText, bestText, callout, hintText, rushLabel;
+    private Image diamondIcon, endDiamondIcon;
+    private Color diamondIconColor = Color.white, endDiamondIconColor = Color.white;
     private Color scoreInk;
     private RectTransform diamondChip, bestChip, rushBar, hintFinger;
     private Image rushFill, flash, hintFingerImage, scoreBackdrop;
@@ -88,6 +90,10 @@ public class GameHud : MonoBehaviour
         gm.scoringText.color = pale ? ThemeFx.RGB(0x271837) : scoreInk;
         scoreBackdrop.enabled = !pale;
         rushLabel.color = pale || fx.world == World.Orbit ? ThemeFx.RGB(0x291934) : new Color(1f, 1f, 1f, 0.85f);
+        // Diamond icons follow the theme's diamond colour (in game and on the game-over bar)
+        string id = ThemeManager.Instance.activeTheme.themeID;
+        diamondIcon.color = DiamondTint.Icon(diamondIconColor, id);
+        if (endDiamondIcon != null) endDiamondIcon.color = DiamondTint.Icon(endDiamondIconColor, id);
         Refresh();
         shownMeter = scorePop = chipPop = 0f;
         callout.gameObject.SetActive(false);
@@ -329,7 +335,11 @@ public class GameHud : MonoBehaviour
         FxFactory.UiImage(diamondChip, pill, new Color(0f, 0f, 0f, 0.45f), 48f);
         Image source = FindDiamondIcon();
         RectTransform icon = FxFactory.UiRect("Icon", diamondChip, new Vector2(0f, 0.5f), new Vector2(54f, 0f), new Vector2(60f, 64f));
-        FxFactory.UiImage(icon, source != null ? source.sprite : dot, source != null ? source.color : Color.white).preserveAspect = true;
+        diamondIconColor = source != null ? source.color : Color.white;
+        diamondIcon = FxFactory.UiImage(icon, source != null ? source.sprite : dot, diamondIconColor);
+        diamondIcon.preserveAspect = true;
+        endDiamondIcon = source;
+        endDiamondIconColor = diamondIconColor;
         diamondText = FxFactory.UiText(FxFactory.UiRect("Count", diamondChip, middle, new Vector2(32f, 0f), new Vector2(130f, 90f)),
             font, 58f, Color.white, TextAlignmentOptions.Center);
         diamondText.enableAutoSizing = true;

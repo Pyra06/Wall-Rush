@@ -15,6 +15,9 @@ internal sealed partial class WorldArt
 
     public WorldArt(ThemeFx fx) => this.fx = fx;
 
+    // Theme (6): soft edges on every reef model (keeps the shapes, rounds the shading)
+    private PropMesh NewMesh() => fx.world == World.Reef ? PropMesh.Smoothed() : new PropMesh();
+
     private void Place(float x, float y, float z, float scale = 1, float yaw = 0)
     {
         anchor = Matrix4x4.TRS(new(x, y, z), Quaternion.Euler(0, yaw, 0), Vector3.one * scale);
@@ -71,7 +74,7 @@ internal sealed partial class WorldArt
 
     private Mesh Build(int section, out Mesh shade, out Mesh glow)
     {
-        m = new PropMesh();
+        m = NewMesh();
         var contact = new MoonGrove.Shadows();
         var lights = new LocalLights();
         void Group(float x, float z, float size, int kind, float yaw)
@@ -83,6 +86,11 @@ internal sealed partial class WorldArt
             if (fx.world == World.Orbit)
             {
                 new OrbitalScenery(m, anchor).Cluster(kind, z);
+                return;
+            }
+            if (fx.world == World.Reef)
+            {
+                new ReefScenery(m, anchor * Matrix4x4.Scale(Vector3.one * 1.35f)).Cluster(kind, z); // organic reef models, all eight kinds
                 return;
             }
             if (kind >= 3)
@@ -195,7 +203,7 @@ internal sealed partial class WorldArt
 
     public Mesh Paths()
     {
-        m = new PropMesh();
+        m = NewMesh();
         Color joint = fx.paving * 0.46f;
         for (int side = -1; side <= 1; side += 2)
         {
@@ -250,7 +258,7 @@ internal sealed partial class WorldArt
                         Turn(0xf46291, 7, 0.24f, new(0.107f,0),new(0.084f,0.031f),new(0,0.044f));
                     }
                 }
-                Place(side * 3.72f, 0.21f, z);
+                Place(side * (fx.world == World.Reef ? MoonlitCauseway.LampX : 3.72f), 0.21f, z); // Reef: centred on the strip
                 int first = m.VertexCount;
                 Beacon();
                 if (fx.world == World.Cove)
@@ -307,15 +315,34 @@ internal sealed partial class WorldArt
             }
             break;
         case World.Reef:
-            Turn(0x27687b, 8, 0, new(0.29f, 0), new(0.18f, 0.22f), new(0.22f, 0.41f));
-            for (int j = -2; j <= 2; j++)
+        {
+            // Pearl shrine: a smooth carved damaru (hourglass) pedestal with thin gold bands, a fluted scallop
+            // cup with a wavy rim, and a glowing pearl resting inside it. Only the pearl glows.
+            Color stoneLow = RGB(0x2b6a78), stoneHigh = RGB(0x8cc4c2), gold = RGB(0xe3bf6c), goldDeep = RGB(0x9a7a34);
+            m.Lathe(20, stoneLow, stoneHigh, 0, new(0.2f, 0), new(0.215f, 0.025f), new(0.2f, 0.06f), new(0.16f, 0.12f), new(0.115f, 0.2f),
+                    new(0.08f, 0.28f), new(0.07f, 0.31f), new(0.08f, 0.34f), new(0.115f, 0.42f), new(0.16f, 0.5f), new(0.19f, 0.555f),
+                    new(0.2f, 0.58f), new(0.17f, 0.6f), new(0.06f, 0.61f));
+            m.Lathe(20, goldDeep, gold, 0.1f, new(0.074f, 0.295f), new(0.084f, 0.31f), new(0.074f, 0.325f));
+            m.Lathe(20, goldDeep, gold, 0.05f, new(0.208f, 0.03f), new(0.214f, 0.045f), new(0.206f, 0.058f));
+            // Scallop cup: nine flutes that fan out and lift the rim into soft points
+            Color shellLow = RGB(0xc97f8b), shellHigh = RGB(0xffe4da);
+            const int Lobes = 9, Around = Lobes * 6, Rows = 6;
+            Vector3 Cup(int row, int s)
             {
-                At(0, 0.32f, 0, j * 21, 0, 19);
-                Turn(0xff987d, 5, 0.21f, new(0.08f, 0), new(0.1f, 0.31f), new(0, 0.45f));
+                float k = row / (float)Rows, a = s * Mathf.PI * 2f / Around, f = Mathf.Cos(Lobes * a);
+                float r = (0.06f + 0.27f * Mathf.Pow(Mathf.Sin(k * Mathf.PI * 0.5f), 0.8f)) * (1f + 0.07f * k * f);
+                return new Vector3(Mathf.Cos(a) * r, 0.6f + 0.22f * k + 0.03f * k * k * f, Mathf.Sin(a) * r);
             }
-            At(0, 0.71f, -0.11f);
-            Gem(0xd3fff5, 0.21f, 0.22f, 0.8f);
+            for (int row = 0; row < Rows; row++)
+            {
+                Color lo = Color.Lerp(shellLow, shellHigh, row / (float)Rows), hi = Color.Lerp(shellLow, shellHigh, (row + 1f) / Rows);
+                for (int s = 0; s < Around; s++)
+                    m.Quad(Cup(row, s), Cup(row, s + 1), Cup(row + 1, s + 1), Cup(row + 1, s), lo, hi, 0);
+            }
+            At(0, 0.78f, 0);
+            m.Ball(0.14f, RGB(0x9eeeff), RGB(0xf2ffff), 1f, 12);
             break;
+        }
         case World.Fossil:
             Turn(0x995134, 5, 0, new(0.34f, 0), new(0.24f, 0.16f), new(0.18f, 0.61f), new(0.29f, 0.69f));
             Turn(0x5c3030, 5, 0, new(0.26f, 0.56f), new(0.31f, 0.66f));
@@ -343,7 +370,7 @@ internal sealed partial class WorldArt
 
     public void CreateLandmark(Transform root, Material stone)
     {
-        m = new PropMesh();
+        m = NewMesh();
         Place(0, 0, 0);
         switch (fx.world)
         {
@@ -388,7 +415,7 @@ internal sealed partial class WorldArt
     {
         pivot = center;
         var building = m;
-        m = new PropMesh();
+        m = NewMesh();
         Place(0, 0, 0);
         model();
         moving = m.Build(name);

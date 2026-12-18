@@ -47,13 +47,21 @@ public sealed class MoonlitCauseway
             masonry.SetVector("_Lamp", theme.lamp.linear * 0.33f);
             masonry.SetVector("_Trim", theme.trim.linear);
         }
-        if (moonlit) masonry.SetFloat("_LampX", LampX); // before the copies, so path, bank and ground all drop the light pool
+        // Themes (1) and (6): lamps centred on the stone strip, glow on the lamp only (no light pool on the ground)
+        bool glassGlow = moonlit || theme.world == World.Reef;
+        if (theme.world == World.Reef)
+        {
+            masonry.SetFloat("_Caustics", 0.2f); // water light on all ground and scenery
+            masonry.SetFloat("_Grain", 0.22f);   // subtle weathered surface on stone, coral and seabed
+        }
+        if (glassGlow) masonry.SetFloat("_LampX", LampX); // before the copies, so path, bank and ground all drop the light pool
         landscape = new Material(masonry);
         landscape.SetFloat("_Landscape", 1f);
         ground = new Material(masonry);
         ground.SetFloat("_Landscape", 2f);
         if (theme.world == World.Bloom) ground.SetVector("_FarTint", ThemeFx.RGB(0x003448).linear);
         vista = new LivingVista(theme, root, masonry);
+        if (theme.world == World.Reef) underwater = new UnderwaterFx(root); // caustics and light shafts
         haze = new Material(Resources.Load<Shader>("WallRushFx"));
         haze.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
         contact = new Material(haze);
@@ -76,7 +84,9 @@ public sealed class MoonlitCauseway
         amber = new Material(Resources.Load<Shader>("WallRushFx")) { mainTexture = softDot };
         amber.SetFloat("_FadeNear", 19f);
         amber.SetFloat("_FadeFar", 65f);
-        lampLight = moonlit ? LampHalos(LampX, 0.93f, 0.48f, 0.52f) : LampHalos(3.72f, 0.96f, 1.09f, 1.19f); // Theme (1): small glow on the glass
+        lampLight = moonlit ? LampHalos(LampX, 0.93f, 0.48f, 0.52f)
+                  : theme.world == World.Reef ? LampHalos(LampX, 0.99f, 0.44f, 0.44f) // soft glow around the shrine pearl
+                  : LampHalos(3.72f, 0.96f, 1.09f, 1.19f); // Theme (1): small glow on the glass
         for (int i = 0; i < 3; i++)
         {
             Vector3 start = Vector3.forward * (i * Length);
@@ -169,12 +179,15 @@ public sealed class MoonlitCauseway
         return mesh;
     }
 
+    private UnderwaterFx underwater;
+
     public void Scroll(float step)
     {
         skyline?.Tick(step);
         // 864 is a whole number of both 216-unit wind cycles and 288-unit scene cycles.
         travel = Mathf.Repeat(travel + step, art == null ? TravelPeriod : 864f);
         landscape.SetFloat(Travel, travel);
+        underwater?.Tick(travel);
         ground.SetFloat(Travel, travel);
         pass.localPosition = new Vector3(0f, -1f, -52f - Mathf.Repeat(travel, Length));
         // Recycle the landmark only once it has completely cleared the camera.
@@ -207,6 +220,7 @@ public sealed class MoonlitCauseway
             Object.Destroy(root.gameObject);
         }
         skyline?.Dispose();
+        underwater?.Dispose();
         vista.Dispose();
         art?.Dispose();
         Object.Destroy(masonry);
@@ -388,7 +402,7 @@ public sealed class MoonlitCauseway
         return m.Build("Beveled footpaths");
     }
 
-    private const float LampX = 3.6f; // keep in sync with WallRushCauseway.shader
+    internal const float LampX = 3.6f; // keep in sync with WallRushCauseway.shader
 
     private static void Lamp(PropMesh m, float x, float z)
     {

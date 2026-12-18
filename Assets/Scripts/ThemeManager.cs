@@ -49,6 +49,7 @@ public class ThemeManager : MonoBehaviour
         {
             Instance = this;
             InitializeThemes();
+            CueSavedThemeMusic();
         }
         else
         {
@@ -75,6 +76,20 @@ public class ThemeManager : MonoBehaviour
         }
 
         PlayerPrefs.Save();
+    }
+
+    // The scene's music source starts with its own clip; put the saved theme's track on it before anything plays,
+    // so a launch never opens with another theme's music and then switches.
+    private void CueSavedThemeMusic()
+    {
+        if (musicSource == null) return;
+        musicSource.playOnAwake = false;
+        musicSource.Stop();
+        string saved = PlayerPrefs.GetString("ActiveTheme", "Theme (1)");
+        if (saved == "RandomTheme") return; // resolved in Start
+        AudioClip track = Resources.Load<AudioClip>("Music/" + saved);
+        if (track == null) track = themes.Find(t => t.themeID == saved)?.themeMusic;
+        if (track != null) musicSource.clip = track;
     }
 
     void Start()
