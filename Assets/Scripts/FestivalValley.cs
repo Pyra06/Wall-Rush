@@ -247,9 +247,9 @@ public sealed class FestivalValley
                 float y = h + roof;
                 Color silk = new Color32(101, 74, 177, 255);
                 m.Quad(new(0, y + 0.36f, 0), new(1.52f, y + 0.22f, -0.17f),
-                    new(1.52f, y + 0.94f, -0.17f), new(0, y + 1f, 0), silk, silk, -1);
+                    new(1.52f, y + 0.94f, -0.17f), new(0, y + 1f, 0), silk, silk, 0f, -0.56f);
                 Vector3 tip = new(2.7f, y + 1.16f, 0);
-                m.Quad(new(1.52f, y + 0.22f, -0.17f), tip, tip, new(1.52f, y + 0.94f, -0.17f), silk, silk, -1);
+                m.Quad(new(1.52f, y + 0.22f, -0.17f), tip, tip, new(1.52f, y + 0.94f, -0.17f), silk, silk, -0.56f, -1f);
             }
             for (int i = -2; i <= 1; i++)
             {

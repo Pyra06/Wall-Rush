@@ -50,6 +50,8 @@ public class GameManager : MonoBehaviour
     private float accelerationDistance = 10f;
     private float spawnDistance = 10f;
     private int wallCountTillNewBest = 0;
+    private int runStartHighScore = 0;
+    private int runStartPreviousBest = 0;
     [HideInInspector]
     public bool NewBestWallCheck = false;
     [HideInInspector]
@@ -259,7 +261,11 @@ public class GameManager : MonoBehaviour
             if (SpawnedWalls[i].holder == null || SpawnedWalls[i].holder.transform != holder) continue;
 
             WallParts wp = SpawnedWalls[i];
-            if (SetShatter && wp.holder == newBestWall) SetShatter = false;
+            if (SetShatter && wp.holder == newBestWall)
+            {
+                SetShatter = false;
+                ShatterWall(wp.holder);
+            }
 
             juice.OnWallSmashed(wp.holder.transform.position);
             CountWall(false, true);
@@ -369,9 +375,13 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    // Wall.prefab, Wall_Cube/Penta/Pyramid.prefab all use this scale under the unscaled Wall Holder. Update it if the prefabs change.
+    private static readonly Vector3 WallSegmentScale = new Vector3(100f, 100f, 25f);
+
     void SpawnWall()
     {
         currentWall = WallHolderPool.Spawn(originPoint.position, originPoint.rotation);
+        currentWall.transform.localScale = Vector3.one; // a holder despawned mid-wobble keeps its squash; reset before parenting segments
 
         wallCountTillNewBest++;
 
@@ -381,16 +391,17 @@ public class GameManager : MonoBehaviour
 
         SpawnSubWalls(currentWall);
 
-        int highScore = PlayerPrefs.GetInt("HighScore", 0);
-        int previousGameBest = PlayerPrefs.GetInt("PreviousGameBest", 0);
+        // Compare against frozen pre-run milestones so live PlayerPrefs updates in CountWall() can never race ahead of SpawnWall()
+        // at high/RUSH speeds (or falsely trigger on Wall #2 of a fresh 0-score save).
+        bool isNewBestWall = runStartHighScore > 0 && wallCountTillNewBest >= runStartHighScore + 1 && !NewBestWallCheck;
 
-        if (previousGameBest > 0 && wallCountTillNewBest == previousGameBest && !PreviousGameWallCheck)
+        if (runStartPreviousBest > 0 && wallCountTillNewBest == runStartPreviousBest && !PreviousGameWallCheck && !isNewBestWall)
         {
             PreviousGameWallCheck = true;
             ShowCurrentBestText();
         }
 
-        if (highScore > 0 && wallCountTillNewBest == highScore + 1 && !NewBestWallCheck)
+        if (isNewBestWall)
         {
             newBestWall = currentWall;
             SetShatter = true;
@@ -528,6 +539,10 @@ public class GameManager : MonoBehaviour
             }
 
             spawnedWall.transform.SetParent(refPoint.parent, true);
+            // Pooled segments can come back with a leftover squash from a wall that was despawned mid-wobble,
+            // which made hole and solid segments different heights. Every segment starts at its true size.
+            spawnedWall.transform.localScale = WallSegmentScale;
+            spawnedWall.transform.localPosition = refPoint.localPosition;
         }
 
         SpawnedWalls.Add(newWall);
@@ -795,6 +810,11 @@ public class GameManager : MonoBehaviour
 
     private void ApplyGlowEffect(GameObject wallHolder)
     {
+        if (juice != null)
+        {
+            juice.DecorateNewBestWall(wallHolder);
+            return;
+        }
         foreach (Transform childWall in wallHolder.transform)
         {
             if (childWall.TryGetComponent<MeshRenderer>(out var mr))
@@ -843,9 +863,11 @@ public class GameManager : MonoBehaviour
 
         if (this == null) return; // scene unloaded while awaiting the ad
 
+        runStartHighScore = PlayerPrefs.GetInt("HighScore", 0);
+        runStartPreviousBest = PlayerPrefs.GetInt("PreviousGameBest", 0);
         speedText.text = wallSpeed.ToString();
         totalStarText.text = PlayerPrefs.GetInt("StarCount", 0).ToString();
-        highScoreText.text = PlayerPrefs.GetInt("HighScore", 0).ToString(); // was GetString on an int key -> always ""
+        highScoreText.text = runStartHighScore.ToString(); // was GetString on an int key -> always ""
         scoringText.text = currentScore.ToString();
         crownIconGameUi.SetActive(false);
 

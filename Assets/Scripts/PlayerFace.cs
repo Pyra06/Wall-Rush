@@ -16,11 +16,15 @@ public sealed class PlayerFace
 
     public void SetTheme(ThemeFx theme)
     {
-        Color low = theme.world == World.Citadel ? new Color(0.105f, 0.034f, 0.39f) : theme.trailColor.linear * 0.24f;
+        Color low = theme.world == World.Citadel ? new Color(0.105f, 0.034f, 0.39f)
+            : theme.world == World.Hollow ? new Color(0.06f, 0.06f, 0.06f)
+            : theme.trailColor.linear * 0.24f;
         Color high = theme.world == World.Citadel ? new Color(0.45f, 0.31f, 0.96f)
+            : theme.world == World.Hollow ? new Color(1.0f, 1.0f, 1.0f)
             : Color.Lerp(theme.trailColor, Color.white, 0.28f).linear;
         material.SetVector("_Low", low);
         material.SetVector("_High", high);
+        material.SetFloat("_Mono", theme.world == World.Hollow ? 1f : 0f);
     }
 
     public void Attach(SkinnedMeshRenderer renderer)

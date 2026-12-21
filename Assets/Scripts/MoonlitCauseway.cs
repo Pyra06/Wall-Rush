@@ -12,8 +12,8 @@ public sealed class MoonlitCauseway
     private readonly ThemeFx theme;
     private readonly WorldArt art;
     private readonly Material masonry, landscape, ground, haze, contact;
-    private readonly Material radiance, amber;
-    private readonly Mesh scenery, arch, rings, gem, banks, paths, veil, shade, halo, lampLight;
+    private readonly Material radiance, amber, torchFlameMat;
+    private readonly Mesh scenery, arch, rings, gem, banks, paths, veil, shade, halo, lampLight, torchFlames;
     private readonly Mesh streaks;
     private readonly Material air;
     private readonly GameObject wind;
@@ -47,21 +47,62 @@ public sealed class MoonlitCauseway
             masonry.SetVector("_Lamp", theme.lamp.linear * 0.33f);
             masonry.SetVector("_Trim", theme.trim.linear);
         }
-        // Themes (1) and (6): lamps centred on the stone strip, glow on the lamp only (no light pool on the ground)
-        bool glassGlow = moonlit || theme.world == World.Reef;
+        // Themes (1)..(9): lamps centred on the paved strip, glow on the lamp only (no light pool on the ground)
+        bool glassGlow = moonlit || theme.world is World.Alpine or World.Cove or World.Orbit or World.Bloom or World.Reef or World.Fossil or World.Sugar or World.Hollow;
         if (theme.world == World.Reef)
         {
             masonry.SetFloat("_Caustics", 0.2f); // water light on all ground and scenery
             masonry.SetFloat("_Grain", 0.22f);   // subtle weathered surface on stone, coral and seabed
         }
-        if (glassGlow) masonry.SetFloat("_LampX", LampX); // before the copies, so path, bank and ground all drop the light pool
+        else if (theme.world == World.Alpine)
+        {
+            masonry.SetFloat("_Grain", 0.16f);   // fine snow powder texture on stone and timber
+            masonry.SetFloat("_Snow", 0.62f);    // wind-sculpted snowdrifts & twinkling diamond-dust sparkles scrolling 1:1
+        }
+        else if (theme.world == World.Cove)
+        {
+            masonry.SetFloat("_Grain", 0.24f);   // weathered ship timber, coastal rock & beach sand grain
+            masonry.SetFloat("_Cove", 0.68f);    // damp twilight coastal sand ripples & warm boardwalk timber scrolling 1:1
+        }
+        else if (theme.world == World.Orbit)
+        {
+            masonry.SetFloat("_Grain", 0.40f);   // crisp matte volcanic rock & weathered stone texture on terrain, crags and ruins
+            masonry.SetFloat("_Void", 0.72f);    // cracked dark planetary earth & deep gravity chasms scrolling 1:1
+        }
+        else if (theme.world == World.Bloom)
+        {
+            masonry.SetFloat("_Grain", 0.24f);   // subtle nocturnal basalt & dark-titanium sheen
+            masonry.SetFloat("_Alien", 0.74f);   // bioluminescent alien moss swells & glowing mineral glints scrolling 1:1
+        }
+        else if (theme.world == World.Fossil)
+        {
+            masonry.SetFloat("_Grain", 0.28f);   // weathered sandstone and scrolling fine desert sand grain
+            masonry.SetFloat("_Dunes", 0.56f);   // wind-blown sand ripples scrolling 1:1 with roadside props
+        }
+        else if (theme.world == World.Sugar)
+        {
+            masonry.SetFloat("_Grain", 0.14f);   // velvety pastel buttercream & crisp biscuit texture
+            masonry.SetFloat("_Sugar", 0.78f);   // golden diagonal waffle-wafer boardwalk + pastel cotton-candy hill swirls & sugar glints scrolling 1:1
+        }
+        else if (theme.world == World.Hollow)
+        {
+            masonry.SetFloat("_Grain", 0.22f);   // crisp weathered gothic stone & cast-iron surface grain
+            masonry.SetFloat("_Noir", 0.58f);    // clean dark monochrome cemetery ground & stone promenade scrolling 1:1
+        }
+        if (glassGlow) masonry.SetFloat("_LampX", theme.world is World.Alpine or World.Cove or World.Orbit or World.Bloom or World.Fossil or World.Hollow ? FossilLampX : LampX); // before the copies, so path, bank and ground all drop the light pool
         landscape = new Material(masonry);
         landscape.SetFloat("_Landscape", 1f);
         ground = new Material(masonry);
         ground.SetFloat("_Landscape", 2f);
-        if (theme.world == World.Bloom) ground.SetVector("_FarTint", ThemeFx.RGB(0x003448).linear);
         vista = new LivingVista(theme, root, masonry);
-        if (theme.world == World.Reef) underwater = new UnderwaterFx(root); // caustics and light shafts
+        if (theme.world == World.Reef) underwater = new UnderwaterFx(root);      // caustics and light shafts
+        else if (theme.world == World.Fossil) desert = new DesertFx(root);       // wind-blown road sand, sunbeams and gusts
+        else if (theme.world == World.Alpine) alpine = new AlpineFx(root);       // frosted snow road drifts, snowflakes & spindrift
+        else if (theme.world == World.Cove) pirate = new PirateFx(root);         // wet moonlit harbor road glow, coastal sea-mist & drifting embers
+        else if (theme.world == World.Orbit) blackHole = new BlackHoleFx(root);  // cosmic clock sky, gravitational road pulse & floating hollow clocks
+        else if (theme.world == World.Bloom) alien = new AlienFx(root);          // alien aurora sky curtains, road scan ring & rising anti-gravity plasma orbs
+        else if (theme.world == World.Sugar) candy = new CandyFx(root);          // tumbling sakura heart petals, live twinkling sugar glints, sunbeams & curb frost
+        else if (theme.world == World.Hollow) noir = new NoirFx(root);           // wet noir cobblestones, storm lightning, low fog, hinged bats & crows, silver rain & ash!
         haze = new Material(Resources.Load<Shader>("WallRushFx"));
         haze.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
         contact = new Material(haze);
@@ -86,12 +127,32 @@ public sealed class MoonlitCauseway
         amber.SetFloat("_FadeFar", 65f);
         lampLight = moonlit ? LampHalos(LampX, 0.93f, 0.48f, 0.52f)
                   : theme.world == World.Reef ? LampHalos(LampX, 0.99f, 0.44f, 0.44f) // soft glow around the shrine pearl
+                  : theme.world == World.Alpine ? LampHalos(FossilLampX, 0.86f, 0.44f, 0.46f) // cool icy frost-blue glow centred on the snow lantern glass
+                  : theme.world == World.Cove ? LampHalos(FossilLampX, 1.28f, 0.46f, 0.48f, -0.04f) // subtle warm firelight bloom around burning harbor torch basket
+                  : theme.world == World.Orbit ? LampHalos(FossilLampX, 1.33f, 0.28f, 0.28f, -0.04f) // centred dead-on the leaning lamppost glass orb (z+0.088, front glass at z-0.036 -> zero perspective drift!)
+                  : theme.world == World.Bloom ? LampHalos(FossilLampX, 0.92f, 0.48f, 0.60f, -0.05f) // luminous emerald plasma aura washing across the anti-gravity lamp beam & hovering saucer slit!
+                  : theme.world == World.Fossil ? LampHalos(FossilLampX, 0.86f, 0.42f, 0.44f) // warm glow centred on the sandstone temple lantern chamber
+                  : theme.world == World.Sugar ? LampHalos(LampX, 1.43f, 0.68f, 0.70f, -0.22f) // radiant pearl-pink fairy shine halo cleanly in front of every Sugarheart Street Lamp!
+                  : theme.world == World.Hollow ? LampHalos(FossilLampX - 0.18f, 1.44f, 0.52f, 0.52f, -0.12f) // clean soft radial gas-lamp bloom dead-on the hanging gooseneck lantern glass (ZERO ugly cones!)
                   : LampHalos(3.72f, 0.96f, 1.09f, 1.19f); // Theme (1): small glow on the glass
+        if (theme.world == World.Cove)
+        {
+            torchFlameMat = new Material(Resources.Load<Shader>("WallRushPirate")) { name = "Pirate boardwalk fire torch flames" };
+            torchFlameMat.SetFloat("_Mode", 3f);
+            torchFlameMat.SetFloat("_Strength", 1.0f);
+            torchFlameMat.SetColor("_MistColor", theme.mist.linear);
+            torchFlameMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            torchFlameMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            torchFlames = TorchFlames(FossilLampX, 1.42f, 0.34f, 0.46f, 0.0f);
+            torchFlames.UploadMeshData(true);
+        }
         for (int i = 0; i < 3; i++)
         {
             Vector3 start = Vector3.forward * (i * Length);
             GameJuice.NewMesh("Footpaths", pass, paths, landscape, 0).transform.localPosition = start;
             GameJuice.NewMesh("Lantern halos", pass, lampLight, amber, 3).transform.localPosition = start;
+            if (torchFlames != null)
+                GameJuice.NewMesh("Torch flames", pass, torchFlames, torchFlameMat, 4).transform.localPosition = start;
             if (moonlit)
             {
                 GameJuice.NewMesh("Waypoints", pass, scenery, masonry, 0).transform.localPosition = start;
@@ -180,6 +241,13 @@ public sealed class MoonlitCauseway
     }
 
     private UnderwaterFx underwater;
+    private DesertFx desert;
+    private AlpineFx alpine;
+    private PirateFx pirate;
+    private BlackHoleFx blackHole;
+    private AlienFx alien;
+    private CandyFx candy;
+    private NoirFx noir;
 
     public void Scroll(float step)
     {
@@ -188,6 +256,17 @@ public sealed class MoonlitCauseway
         travel = Mathf.Repeat(travel + step, art == null ? TravelPeriod : 864f);
         landscape.SetFloat(Travel, travel);
         underwater?.Tick(travel);
+        desert?.Tick(travel);
+        alpine?.Tick(travel);
+        candy?.Tick(travel, BeatClock.Pulse);
+        noir?.Tick(travel, BeatClock.Pulse);
+        if (pirate != null || blackHole != null || alien != null)
+        {
+            float px = GameManager.Instance != null && GameManager.Instance.player != null ? GameManager.Instance.player.position.x : 0f;
+            pirate?.Tick(travel, px, BeatClock.Pulse);
+            blackHole?.Tick(travel, px, BeatClock.Pulse);
+            alien?.Tick(travel, px, BeatClock.Pulse);
+        }
         ground.SetFloat(Travel, travel);
         pass.localPosition = new Vector3(0f, -1f, -52f - Mathf.Repeat(travel, Length));
         // Recycle the landmark only once it has completely cleared the camera.
@@ -198,8 +277,10 @@ public sealed class MoonlitCauseway
         vista.Tick(step);
         if (art != null)
         {
-            Color light = theme.lamp;
-            light.a = 0.44f + Mathf.Sin(t * 2.3f) * 0.04f;
+            Color light = theme.world == World.Sugar ? new Color(1.00f, 0.94f, 0.98f, 0.92f + Mathf.Sin(t * 2.6f) * 0.08f)
+                        : theme.world == World.Hollow ? new Color(1.00f, 1.00f, 1.00f, 0.76f + Mathf.Sin(t * 3.1f) * 0.08f)
+                        : theme.lamp;
+            if (theme.world is not (World.Sugar or World.Hollow)) light.a = 0.44f + Mathf.Sin(t * 2.3f) * 0.04f;
             amber.color = light;
             art.Animate(travel % WorldArt.RouteLength, t);
             return;
@@ -221,6 +302,13 @@ public sealed class MoonlitCauseway
         }
         skyline?.Dispose();
         underwater?.Dispose();
+        desert?.Dispose();
+        alpine?.Dispose();
+        pirate?.Dispose();
+        blackHole?.Dispose();
+        alien?.Dispose();
+        candy?.Dispose();
+        noir?.Dispose();
         vista.Dispose();
         art?.Dispose();
         Object.Destroy(masonry);
@@ -232,6 +320,8 @@ public sealed class MoonlitCauseway
         Object.Destroy(radiance);
         Object.Destroy(amber);
         Object.Destroy(lampLight);
+        if (torchFlameMat != null) Object.Destroy(torchFlameMat);
+        if (torchFlames != null) Object.Destroy(torchFlames);
         Object.Destroy(halo);
         Object.Destroy(streaks);
         Object.Destroy(banks);
@@ -299,14 +389,13 @@ public sealed class MoonlitCauseway
         var colors = new List<Color>();
         var tris = new List<int>();
         Color verge = theme.ground, ridge = theme.ridge;
-        Color nearRidge = theme.world == World.Citadel ? ThemeFx.RGB(0x221c47) : Color.Lerp(verge, ridge, 0.32f);
-        Color farRidge = theme.world == World.Citadel ? ThemeFx.RGB(0x3f306a) : theme.mist;
-        bool modeled = theme.world == World.Bloom;
-        float distantFloor = modeled ? -31.06f : -56f;
-        // The valley illustration stops above the landing site. Continue the bank
-        // behind the huts until it overlaps that edge, including at the RUSH FOV.
-        int farEnd = theme.world == World.Bloom ? 864 : 756;
-        float FloorAt(int z) => distantFloor + 16f * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(756, 864, z));
+        Color nearRidge = theme.world == World.Citadel ? ThemeFx.RGB(0x221c47)
+                        : Color.Lerp(verge, ridge, 0.32f);
+        Color farRidge = theme.world == World.Citadel ? ThemeFx.RGB(0x3f306a)
+                       : theme.mist;
+        float distantFloor = theme.world is World.Orbit or World.Bloom or World.Sugar or World.Hollow or World.Alpine or World.Reef ? -145f : -56f;
+        int farEnd = 756;
+        float FloorAt(int z) => distantFloor;
         for (int side = -1; side <= 1; side += 2)
         {
             for (int z = -56; z <= farEnd; z += z < 72 ? 2 : 36)
@@ -317,20 +406,25 @@ public sealed class MoonlitCauseway
                 {
                     float x = widths[i], slope = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(31f, 45f, x));
                     float crest = Mathf.Sin(0.23f * x + z * 0.18f + side) + 0.46f * Mathf.Sin(z * 0.33f - side * x * 0.6f);
-                    float rise = theme.world == World.Orbit ? 0.3f : 2.7f + 1.3f * far;
+                    float rise = theme.world is World.Sugar or World.Hollow ? 0.38f + 0.16f * far
+                               : theme.world is World.Orbit or World.Bloom ? 1.35f + 0.55f * far
+                               : 2.7f + 1.3f * far;
                     float drop = Mathf.Max(0, Mathf.Min(z,72) - 7);
-                    float y = BankHeight(x) + slope * (rise + 1.53f * crest) - 0.0068f * drop * drop;
+                    float dropK = theme.world is World.Sugar or World.Hollow ? 0.0086f : 0.0068f;
+                    float y = BankHeight(x) + slope * (rise + (theme.world is World.Sugar or World.Hollow ? 0.45f : 1.53f) * crest) - dropK * drop * drop;
                     if (z > 72)
                     {
                         // A separate high bank under the fixed architecture; keep the
                         // centre low so it does not cut across the original illustration.
-                        float shelf = modeled ? -1.06f : -20.056f;
+                        float shelf = theme.world is World.Orbit or World.Bloom or World.Sugar or World.Hollow or World.Alpine or World.Reef ? -145f : -20.056f;
                         float ledge = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.081f, 0.12f, x / (z + 50.5f)));
                         float farY = Mathf.Lerp(FloorAt(z), shelf, ledge);
                         y = Mathf.Lerp(y, farY, Mathf.InverseLerp(72, 240, z));
                     }
                     verts.Add(new Vector3(x * side, y, z));
-                    float rock = x == 12f || x == 20f ? 0.93f : 0.2f + 0.51f * Mathf.InverseLerp(6, 24, x) + 0.21f * crest;
+                    float rock = theme.world is World.Fossil or World.Alpine or World.Orbit or World.Bloom
+                        ? (x == 12f || x == 20f ? 0.38f : 0.08f + 0.40f * Mathf.InverseLerp(7f, 26f, x) + 0.18f * crest * slope)
+                        : (x == 12f || x == 20f ? 0.93f : 0.2f + 0.51f * Mathf.InverseLerp(6, 24, x) + 0.21f * crest);
                     Color earth = Color.Lerp(verge, ridge, rock);
                     Color tint = Color.Lerp(earth, Color.Lerp(nearRidge, farRidge, outer), far * 0.67f).linear;
                     tint.a = 0f;
@@ -403,6 +497,7 @@ public sealed class MoonlitCauseway
     }
 
     internal const float LampX = 3.6f; // keep in sync with WallRushCauseway.shader
+    internal const float FossilLampX = 3.52f; // exact visual centre between inner brick curb (3.19) and outer golden trim (3.85)
 
     private static void Lamp(PropMesh m, float x, float z)
     {
@@ -423,7 +518,7 @@ public sealed class MoonlitCauseway
 
     }
 
-    private static Mesh LampHalos(float x, float y, float width, float height)
+    private static Mesh LampHalos(float x, float y, float width, float height, float zOffset = -0.28f)
     {
         var vertices = new List<Vector3>();
         var colors = new List<Color>();
@@ -432,7 +527,7 @@ public sealed class MoonlitCauseway
         for (int side = -1; side <= 1; side += 2)
             for (float z = side < 0 ? 1.5f : 4.5f; z < Length; z += 12f)
             {
-                Vector3 center = new(x * side, y, z - 0.28f);
+                Vector3 center = new(x * side, y, z + zOffset);
                 Vector3 r = Vector3.right * width, u = Vector3.up * height;
                 int i = vertices.Count;
                 vertices.Add(center - r - u); vertices.Add(center - r + u);
@@ -449,11 +544,44 @@ public sealed class MoonlitCauseway
         return mesh;
     }
 
+    private static Mesh TorchFlames(float x, float y, float width, float height, float zOffset)
+    {
+        var vertices = new List<Vector3>();
+        var normals = new List<Vector3>();
+        var colors = new List<Color>();
+        var uv = new List<Vector2>();
+        var triangles = new List<int>();
+        int idx = 0;
+        for (int side = -1; side <= 1; side += 2)
+            for (float z = side < 0 ? 1.5f : 4.5f; z < Length; z += 12f)
+            {
+                Vector3 center = new(x * side, y, z + zOffset);
+                Vector3 r = Vector3.right * width, u = Vector3.up * height;
+                int i = vertices.Count;
+                vertices.Add(center - r - u); vertices.Add(center - r + u);
+                vertices.Add(center + r + u); vertices.Add(center + r - u);
+                uv.Add(Vector2.zero); uv.Add(Vector2.up); uv.Add(Vector2.one); uv.Add(Vector2.right);
+                Color seed = new Color(Mathf.Repeat(idx * 0.371f + (side > 0 ? 0.5f : 0f), 1f), 1f, 1f, 1f);
+                for (int j = 0; j < 4; j++) { colors.Add(seed); normals.Add(Vector3.back); }
+                triangles.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
+                idx++;
+            }
+        var mesh = new Mesh { name = "Pirate torch flames" };
+        mesh.SetVertices(vertices);
+        mesh.SetNormals(normals);
+        mesh.SetColors(colors);
+        mesh.SetUVs(0, uv);
+        mesh.SetTriangles(triangles, 0);
+        return mesh;
+    }
+
     // One bank of mist in front of the sprite ends. The entire envelope sits above the
     // ground and clears the slopes at its sides, so no cards slice through either hillside.
     private static Mesh ValleyMist(ThemeFx theme)
     {
-        Color mist = theme.mist;
+        Color mist = theme.world == World.Sugar ? ThemeFx.RGB(0xffcfe6)
+                   : theme.world == World.Hollow ? ThemeFx.RGB(0x46464a)
+                   : theme.mist;
         float[] xs = { -28f, -20f, -16f, -13f, -10f, -8f, -5f, 0f, 5f, 8f, 10f, 13f, 16f, 20f, 28f };
         var verts = new List<Vector3>();
         var colors = new List<Color>();
@@ -464,9 +592,13 @@ public sealed class MoonlitCauseway
             {
                 float x = xs[i], side = Mathf.SmoothStep(0, 1, (Mathf.Abs(x) - 6f) / 18f);
                 float lift = Mathf.SmoothStep(0, 1, (Mathf.Abs(x) - 6f) / 14f);
-                verts.Add(new(x, y + lift * 6.8f, z));
+                verts.Add(new(x, y + lift * (theme.world is World.Sugar or World.Hollow ? 3.0f : 6.8f), z));
                 Color c = mist.linear;
-                c.a = alpha * (1f - side) * Mathf.Lerp(1f, 0.19f, Mathf.InverseLerp(3.3f, 7f, Mathf.Abs(x)));
+                float edgeKeep = theme.world == World.Bloom ? Mathf.Lerp(1f, 0.72f, Mathf.InverseLerp(3.3f, 12f, Mathf.Abs(x)))
+                               : theme.world is World.Sugar or World.Hollow ? Mathf.Lerp(1f, 0.78f, Mathf.InverseLerp(3.3f, 16f, Mathf.Abs(x)))
+                               : theme.world == World.Cove  ? Mathf.Lerp(1f, 0.52f, Mathf.InverseLerp(3.3f, 12f, Mathf.Abs(x)))
+                                                            : Mathf.Lerp(1f, 0.19f, Mathf.InverseLerp(3.3f, 7f, Mathf.Abs(x)));
+                c.a = alpha * (1f - side) * edgeKeep;
                 colors.Add(c);
                 int b = verts.Count - 1, a = b - xs.Length;
                 if (a < 0 || i == 0) continue;
@@ -474,23 +606,77 @@ public sealed class MoonlitCauseway
                 tris.Add(a - 1); tris.Add(b); tris.Add(b - 1);
             }
         }
-        Row(-20f, -0.715f, 0f);
-        Row(-8f, -0.715f, 0.12f);
-        Row(3f, -0.715f, 0.61f);
-        Row(12f, -0.715f, 1f);
-        if (theme.world == World.Fossil || theme.world == World.Cove)
+        if (theme.world == World.Orbit)
         {
-            Row(18f, -0.35f, 0.91f);
-            Row(20f, 0.61f, 0.38f);
-            Row(20f, 1.84f, 0.12f);
-            Row(20f, 3.4f, 0f);
+            // Hide the far downward BankDrop bend of the flanking footpaths cleanly in dark cosmic mist (just like
+            // Themes 1, 2, 6 & 7!) while stopping cleanly at the horizon so Group 386's black swirling road stub
+            // emerges seamlessly from the end of the flat highway into the Black Hole!
+            Row(-18f, -0.715f, 0f);
+            Row(-6f,  -0.715f, 0.14f);
+            Row( 5f,  -0.715f, 0.68f);
+            Row(12f,  -0.715f, 0.98f);
+            Row(17.5f,-0.32f,  0.64f);
+            Row(19.5f, 0.58f,  0.16f);
+            Row(20f,   1.65f,  0f);
+        }
+        else if (theme.world == World.Bloom)
+        {
+            // Seamless emerald-obsidian valley mist bridging the full horizon width so foreground terrain melts
+            // smoothly into the glowing sanctuary huts & UFO landing zone (zero sharp horizon cutoff!)
+            Row(-20f, -0.715f, 0f);
+            Row(-8f,  -0.715f, 0.14f);
+            Row( 4f,  -0.715f, 0.68f);
+            Row(13f,  -0.715f, 0.98f);
+            Row(18.5f,-0.25f,  0.86f);
+            Row(20f,   0.78f,  0.42f);
+            Row(20f,   2.15f,  0.10f);
+            Row(20f,   3.35f,  0f);
         }
         else
         {
-            Row(18f, 1.51f, 1f);
-            Row(20f, 2.68f, 0.46f);
-            Row(20f, 3.8f, 0.17f);
-            Row(20f, 6.4f, 0f);
+            Row(-20f, -0.715f, 0f);
+            Row(-8f, -0.715f, 0.12f);
+            Row(3f, -0.715f, 0.61f);
+            Row(12f, -0.715f, 1f);
+            if (theme.world == World.Cove)
+            {
+                // Lighter, lower horizon mist for Pirate Cove so Skull Cave & its shining doorway read crisply!
+                Row(18f, -0.46f, 0.72f);
+                Row(20f, 0.24f, 0.20f);
+                Row(20f, 1.08f, 0.04f);
+                Row(20f, 2.0f, 0f);
+            }
+            else if (theme.world == World.Fossil)
+            {
+                Row(18f, -0.35f, 0.91f);
+                Row(20f, 0.61f, 0.38f);
+                Row(20f, 1.84f, 0.12f);
+                Row(20f, 3.4f, 0f);
+            }
+            else if (theme.world == World.Hollow)
+            {
+                // Seamless atmospheric Film-Noir cemetery mist floating smoothly over the curved horizon drop-off
+                // into the Haunted Manor doorstep (ZERO vertical quad slicing into the ground plane!)
+                Row(18.5f, -0.18f, 0.84f);
+                Row(20.0f,  0.86f, 0.34f);
+                Row(20.0f,  2.15f, 0.08f);
+                Row(20.0f,  3.50f, 0f);
+            }
+            else if (theme.world == World.Sugar)
+            {
+                // Tiny soft ribbon of pinkish-white horizon mist gently softening ONLY the road/land join without hiding any bushes or the Heart Tree!
+                Row(18f, -0.42f, 0.54f);
+                Row(20f,  0.22f, 0.22f);
+                Row(20f,  0.90f, 0.04f);
+                Row(20f,  1.65f, 0f);
+            }
+            else
+            {
+                Row(18f, 1.51f, 1f);
+                Row(20f, 2.68f, 0.46f);
+                Row(20f, 3.8f, 0.17f);
+                Row(20f, 6.4f, 0f);
+            }
         }
         var mesh = new Mesh { name = "Mountain mist" };
         mesh.SetVertices(verts);

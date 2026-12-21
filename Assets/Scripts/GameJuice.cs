@@ -47,6 +47,7 @@ public class GameJuice : MonoBehaviour
 
     private Material softMat, trackMat, ringMat, glowMat, haloMat, trailMat;
     private Material slate, opening, edgeLight;
+    private Material champSlate, champOpening, champEdge;
     private CitadelWall appliedWall;
     private static readonly int WallStyle = Shader.PropertyToID("_WallStyle");
     private static readonly int GatePulse = Shader.PropertyToID("_GatePulse");
@@ -91,9 +92,13 @@ public class GameJuice : MonoBehaviour
     {
         face?.Dispose();
         sides?.Dispose();
+        parallax.Dispose();
         Destroy(slate);
         Destroy(opening);
         Destroy(edgeLight);
+        Destroy(champSlate);
+        Destroy(champOpening);
+        Destroy(champEdge);
         Destroy(laneDividers);
         foreach (Mesh gate in gateTrims.Values) Destroy(gate);
         if (Instance == this) Instance = null;
@@ -105,11 +110,14 @@ public class GameJuice : MonoBehaviour
     {
         if (theme == null || theme.solidWallMaterial == null || theme.holeWallMaterial == null) return;
 
-        Color solid = theme.solidWallMaterial.color, hole = theme.holeWallMaterial.color;
-        IsLight = solid.grayscale > 0.5f;
+        themeFx = ThemeFx.For(theme.themeID);
+        bool noir = themeFx.world == World.Hollow;
+        Color solid = noir ? new Color(0.86f, 0.86f, 0.86f) : theme.solidWallMaterial.color;
+        Color hole = noir ? new Color(0.96f, 0.96f, 0.96f) : theme.holeWallMaterial.color;
+        IsLight = !noir && solid.grayscale > 0.5f;
 
         Color.RGBToHSV(hole, out float h, out float s, out _);
-        Accent = Color.HSVToRGB(h, IsLight ? Mathf.Min(s, 0.25f) : Mathf.Clamp(s, 0.35f, 0.65f), 1f);
+        Accent = noir ? new Color(0.96f, 0.96f, 0.96f) : Color.HSVToRGB(h, IsLight ? Mathf.Min(s, 0.25f) : Mathf.Clamp(s, 0.35f, 0.65f), 1f);
 
         float dst = IsLight ? (float)BlendMode.OneMinusSrcAlpha : (float)BlendMode.One;
         softMat.SetFloat(PropDstBlend, dst);
@@ -120,9 +128,8 @@ public class GameJuice : MonoBehaviour
         trailMat.SetFloat(PropDstBlend, dst);
 
         trail.pale = IsLight;
-        themeFx = ThemeFx.For(theme.themeID);
         // Tint only the menu backdrop. The UI's existing fade, logo and input remain independent.
-        gm.MainMenuUI.GetComponent<CanvasRenderer>().SetAlpha(Moonlit ? 0.75f : 1f); // Theme (1): light blur, the moving scene stays visible
+        gm.MainMenuUI.GetComponent<CanvasRenderer>().SetAlpha(0.75f); // light blur in every theme, the moving scene stays visible
         if (face == null) face = new PlayerFace();
         face.SetTheme(themeFx);
         if (slate == null)
@@ -137,18 +144,33 @@ public class GameJuice : MonoBehaviour
             edgeLight.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
             edgeLight.SetFloat("_ZWrite", 0f);
             edgeLight.renderQueue = (int)RenderQueue.Transparent - 15;
+
+            champSlate = new Material(slate);
+            champSlate.SetFloat("_Champion", 1f);
+            champOpening = new Material(opening);
+            champOpening.SetFloat("_Champion", 1f);
+            champEdge = new Material(edgeLight);
+            champEdge.SetFloat("_Champion", 1f);
         }
+        if (trackFx != null) trackFx.gameObject.SetActive(true);
+        trackMat.SetFloat(PropFadeFar, 68f);
         Texture artwork = Resources.Load<Texture2D>(Moonlit ? "MoonGate" : "WorldGates");
-        slate.mainTexture = opening.mainTexture = artwork;
+        slate.mainTexture = opening.mainTexture = champSlate.mainTexture = champOpening.mainTexture = artwork;
         slate.color = solid;
         opening.color = hole;
+        champSlate.color = new Color(1f, 0.78f, 0.24f);
+        champOpening.color = new Color(1f, 0.86f, 0.36f);
         int index = (int)themeFx.world - 2;
         Vector4 tile = Moonlit ? new Vector4(1, 1, 0, 0)
             : new Vector4(0.5f, 0.25f, 0.5f * (index % 2), 0.75f - 0.25f * (index / 2));
         slate.SetVector("_Tile", tile);
         opening.SetVector("_Tile", tile);
+        champSlate.SetVector("_Tile", tile);
+        champOpening.SetVector("_Tile", tile);
         edgeLight.SetColor("_Light", Moonlit ? Color.clear : themeFx.trailColor);
         edgeLight.SetFloat("_Contrast", themeFx.Pale ? 1f : 0f);
+        champEdge.SetColor("_Light", new Color(1f, 0.82f, 0.28f, 1f));
+        champEdge.SetFloat("_Contrast", themeFx.Pale ? 1f : 0f);
         ApplyWallStyle();
         gatePulse = 0f;
         if (body != null) ApplyBodyStyle();
@@ -159,8 +181,8 @@ public class GameJuice : MonoBehaviour
 
         SetColor(sparks, Color.Lerp(Accent, Color.white, 0.3f));
 
-        debrisSolid.GetComponent<ParticleSystemRenderer>().sharedMaterial = theme.solidWallMaterial;
-        debrisHole.GetComponent<ParticleSystemRenderer>().sharedMaterial = theme.holeWallMaterial;
+        debrisSolid.GetComponent<ParticleSystemRenderer>().sharedMaterial = noir ? slate : theme.solidWallMaterial;
+        debrisHole.GetComponent<ParticleSystemRenderer>().sharedMaterial = noir ? opening : theme.holeWallMaterial;
     }
 
     public void OnRunStart()
@@ -263,6 +285,27 @@ public class GameJuice : MonoBehaviour
         slate.SetFloat(WallStyle, (float)appliedWall);
         opening.SetFloat(WallStyle, (float)appliedWall);
         edgeLight.SetFloat(WallStyle, (float)appliedWall);
+        if (champSlate != null)
+        {
+            champSlate.SetFloat(WallStyle, (float)appliedWall);
+            champOpening.SetFloat(WallStyle, (float)appliedWall);
+            champEdge.SetFloat(WallStyle, (float)appliedWall);
+        }
+    }
+
+    /// <summary>Applies the Radiant Trophy-Gold "New Best" glowing gate materials while preserving the active theme's carved gate design.</summary>
+    public void DecorateNewBestWall(GameObject wallHolder)
+    {
+        if (wallHolder == null || champSlate == null) return;
+        foreach (Transform child in wallHolder.transform)
+        {
+            if (!child.TryGetComponent<MeshRenderer>(out var mr)) continue;
+            Transform trim = child.Find("Trim");
+            bool isHole = child.CompareTag("SquareWall") || child.CompareTag("TriangleWall") || child.CompareTag("PentagonWall");
+            mr.sharedMaterial = isHole ? champOpening : champSlate;
+            if (isHole && trim != null && trim.TryGetComponent<MeshRenderer>(out var trimMr))
+                trimMr.sharedMaterial = champEdge;
+        }
     }
 
     /// <summary>Refresh pooled wall visuals before GameManager applies any new-best override.</summary>
@@ -311,6 +354,7 @@ public class GameJuice : MonoBehaviour
             if (Moonlit && appliedWall != citadelWall) ApplyWallStyle();
             gatePulse = Mathf.MoveTowards(gatePulse, 0f, dt * 3.25f);
             edgeLight.SetFloat(GatePulse, gatePulse);
+            if (champEdge != null) champEdge.SetFloat(GatePulse, gatePulse);
         }
 
         beat = BeatClock.Pulse;
@@ -321,7 +365,9 @@ public class GameJuice : MonoBehaviour
         scroll = Mathf.Repeat(scroll + speed * dt, DashSpacing);
         trackFx.position = new Vector3(0f, TrackY, -scroll);
 
-        Color glowColor = rush ? Color.HSVToRGB(Mathf.Repeat(Time.time * 0.8f, 1f), 0.55f, 1f) : Accent;
+        Color glowColor = rush
+            ? (themeFx != null && themeFx.world == World.Hollow ? Color.white : Color.HSVToRGB(Mathf.Repeat(Time.time * 0.8f, 1f), 0.55f, 1f))
+            : Accent;
         glowMat.color = WithAlpha(glowColor, rush ? 0.75f : (IsLight ? 0.55f : 0.4f) + pulse * 0.35f);
         if (themeFx != null && !rush)
         {
@@ -335,15 +381,29 @@ public class GameJuice : MonoBehaviour
     }
 
     private static readonly int TopColorId = Shader.PropertyToID("_TopColor"), BottomColorId = Shader.PropertyToID("_BottomColor");
+    private static readonly int EdgeColorId = Shader.PropertyToID("_Color"), EnergyColorId = Shader.PropertyToID("_EnergyColor");
 
     private void ApplyBodyStyle()
     {
         face.Attach(bodyRenderer);
-        // Theme (1): one purple over the whole block (the material's dark top colour split the two roof faces).
-        if (Moonlit && bodyRenderer != null)
+        // Themes (1) & (4): unify TopColor = BottomColor over the whole block so the roof ridge never splits the character into two contrasting halves.
+        // Theme (9) Film Noir: override to sleek pure monochrome obsidian-charcoal (ZERO yellow/cyan/olive, unified top/bottom) with blinding white edges!
+        if (bodyRenderer != null && themeFx != null)
         {
-            Material mat = bodyRenderer.material; // the run's own instance, destroyed in StopGame
-            if (mat.HasProperty(TopColorId) && mat.HasProperty(BottomColorId)) mat.SetColor(TopColorId, mat.GetColor(BottomColorId));
+            if (themeFx.world == World.Hollow)
+            {
+                Material mat = bodyRenderer.material;
+                Color noirBody = ThemeFx.RGB(0x282828);
+                if (mat.HasProperty(TopColorId)) mat.SetColor(TopColorId, noirBody);
+                if (mat.HasProperty(BottomColorId)) mat.SetColor(BottomColorId, noirBody);
+                if (mat.HasProperty(EdgeColorId)) mat.SetColor(EdgeColorId, Color.white);
+                if (mat.HasProperty(EnergyColorId)) mat.SetColor(EnergyColorId, ThemeFx.RGB(0xe6e6e6));
+            }
+            else if (Moonlit || themeFx.world == World.Orbit)
+            {
+                Material mat = bodyRenderer.material; // the run's own instance, destroyed in StopGame
+                if (mat.HasProperty(TopColorId) && mat.HasProperty(BottomColorId)) mat.SetColor(TopColorId, mat.GetColor(BottomColorId));
+            }
         }
     }
 
@@ -381,10 +441,33 @@ public class GameJuice : MonoBehaviour
         glow.localScale = Vector3.one * (2.6f + pulse * 1.2f) * s;
         shadow.position = new Vector3(pos.x, TrackY + 0.005f, pos.z);
         shadow.localScale = Vector3.one * 2.1f * s;
-        halo.position = pos + new Vector3(0f, 0f, -0.15f);
-        halo.localScale = Vector3.one * (3.6f + pulse * 0.8f + beat * 0.35f);
-        halo.localScale *= 0.78f;
-        haloMat.color = WithAlpha(rush ? glowColor : themeFx.trailColor, 0.16f + beat * 0.045f);
+        // Place PlayerHalo strictly behind the player's nose tip (+1.28f; max stretched mesh nose is +1.15f)
+        // along the camera ray through the body center so the glow stays centered around the silhouette
+        // while NEVER slicing across or tinting the character's body in any theme.
+        const float HaloBehindNose = 1.28f;
+        Vector3 bodyCenter = new Vector3(pos.x, pos.y + bob, pos.z);
+        float rayScale = 1f;
+        if (cam != null)
+        {
+            Vector3 camPos = cam.transform.position;
+            float zPlayer = bodyCenter.z - camPos.z;
+            if (zPlayer > 1.5f)
+            {
+                rayScale = (zPlayer + HaloBehindNose) / zPlayer;
+                halo.position = camPos + (bodyCenter - camPos) * rayScale;
+            }
+            else
+            {
+                halo.position = bodyCenter + new Vector3(0f, 0f, HaloBehindNose);
+            }
+        }
+        else
+        {
+            halo.position = bodyCenter + new Vector3(0f, 0f, HaloBehindNose);
+        }
+        halo.localScale = Vector3.one * ((3.6f + pulse * 0.8f + beat * 0.35f) * 0.78f * rayScale * e);
+        haloMat.color = WithAlpha(rush ? glowColor : themeFx.trailColor,
+            0.16f + beat * 0.045f);
 
         if (dt <= 0f) return; // paused
 

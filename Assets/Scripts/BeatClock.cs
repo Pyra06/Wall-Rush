@@ -22,6 +22,13 @@ public static class BeatClock
         new Track("tvari-tokyo-cafe-159065", 140f, 0.393f, -2),
         new Track("Theme (1)", 124f, 0f, 2), // Resources/Music/Theme (1), ElevenLabs, D minor
         new Track("Theme (6)", 109.95f, 0f, 4), // Resources/Music/Theme (6), ElevenLabs, E minor
+        new Track("Theme (2)", 117.90f, 0.486f, 2), // ElevenLabs music_v2_5, D major (crystalline celesta, silver alpine flute, epic winter orchestra)
+        new Track("Theme (3)", 131.60f, 0.048f, 2), // ElevenLabs music_v2_5, D minor (swashbuckling golden-age pirate cello, fiddle, maritime drums & heroic brass)
+        new Track("Theme (4)", 118.02f, 0.219f, 0), // ElevenLabs music_v2_5, C minor (Interstellar-inspired chronometer marimba, cathedral pipe organ & cosmic orchestra)
+        new Track("Theme (5)", 126.01f, 0.464f, 2), // ElevenLabs music_v2_5, D minor / F Lydian (futuristic Tron/Interstellar sci-fi synth-arpeggio & cosmic orchestra)
+        new Track("Theme (7)", 114.03f, 0.405f, 2), // ElevenLabs music_v2_5, D Dorian (grand symphonic desert wood-flute, pouring sand, cello & horns)
+        new Track("Theme (8)", 127.93f, 0.047f, 5), // ElevenLabs music_v2_5, F major (sparkling fairytale music-box, celesta, pizzicato strings & joyous patisserie adventure)
+        new Track("Theme (9)", 98.9f, 0.017f, 11), // ElevenLabs, B minor (gothic horror)
     };
     private static readonly Track Unknown = new Track("", 120f, 0f, 0);
 

@@ -11,17 +11,35 @@ public class PropMesh
     private readonly List<Color> colors = new List<Color>();
     private readonly List<int> tris = new List<int>();
     private List<Vector4> motion;
+    private List<Vector2> cloth; // TEXCOORD0: 32-bit float wind weight (0 at pole -> 1 at free tip), never clamped like UNorm8 Color.a
     internal int VertexCount => verts.Count;
 
     // Store a root-relative bend and a common phase per cluster, not per triangle.
     internal void AnimateFrom(int first, float baseY, float height, float phase, float sway, float lift = 0, float gleam = 0)
     {
         motion ??= new List<Vector4>(verts.Count);
-        while (motion.Count < first) motion.Add(Vector4.zero);
+        while (motion.Count < verts.Count) motion.Add(Vector4.zero);
         for (int i = first; i < verts.Count; i++)
         {
             float weight = Mathf.SmoothStep(0, 1, (verts[i].y - baseY) / height);
-            motion.Add(new Vector4(weight * sway, phase, weight * lift, weight * gleam));
+            motion[i] = new Vector4(weight * sway, phase, weight * lift, weight * gleam);
+        }
+    }
+
+    // Theme (5) Alien World: stores an XZ orbital spin pivot in TEXCOORD0 + (angularSpeed, phase, lift, gleam) in TEXCOORD1
+    // so WallRushCauseway rotates & levitates monolith shards, orbital rings, relay cores, warp portals & floating rocks on GPU!
+    internal void SpinFrom(int first, Vector3 pivot, float angularSpeed, float phase, float lift, float gleam = 0.25f)
+    {
+        cloth ??= new List<Vector2>(verts.Count);
+        motion ??= new List<Vector4>(verts.Count);
+        while (cloth.Count < verts.Count) cloth.Add(Vector2.zero);
+        while (motion.Count < verts.Count) motion.Add(Vector4.zero);
+        Vector2 pXZ = new Vector2(pivot.x, pivot.z);
+        Vector4 mData = new Vector4(angularSpeed, phase, lift, gleam);
+        for (int i = first; i < verts.Count; i++)
+        {
+            cloth[i] = pXZ;
+            motion[i] = mData;
         }
     }
     private static readonly Vector3 LightDir = new Vector3(-0.35f, 0.75f, -0.55f).normalized;
@@ -111,6 +129,11 @@ public class PropMesh
         if (verts.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
         mesh.SetVertices(verts);
         mesh.SetColors(colors);
+        if (cloth != null)
+        {
+            while (cloth.Count < verts.Count) cloth.Add(Vector2.zero);
+            mesh.SetUVs(0, cloth);
+        }
         if (motion != null)
         {
             while (motion.Count < verts.Count) motion.Add(Vector4.zero);
@@ -162,30 +185,46 @@ public class PropMesh
         Vector3 n = Vector3.Cross(c - a, b - a) + Vector3.Cross(d - a, c - a);
         Vector3 normal = n.normalized;
         Color rawLow = low, rawHigh = high;
-        float light = Mathf.Lerp(0.5f + 0.5f * Vector3.Dot(normal, moonlit ? MoonDir : LightDir), 1f, glow * 0.7f) * 0.75f + 0.3f;
+        float endGlow = edge ?? glow;
+        bool isCloth = glow < 0f || endGlow < 0f;
+        float w0 = isCloth ? Mathf.Max(0f, -glow) : 0f;
+        float w1 = isCloth ? Mathf.Max(0f, -endGlow) : 0f;
+        float matGlow0 = Mathf.Max(0f, glow);
+        float matGlow1 = Mathf.Max(0f, endGlow);
+
+        float light = Mathf.Lerp(0.5f + 0.5f * Vector3.Dot(normal, moonlit ? MoonDir : LightDir), 1f, matGlow0 * 0.7f) * 0.75f + 0.3f;
         if (moonlit)
         {
-            float rim = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(normal, MoonDir)), 4) * 0.34f * (1f - Mathf.Clamp01(glow));
-            Color silver = new Color32(170, 171, 250, 255);
-            low = Color.Lerp(low, silver, rim);
-            high = Color.Lerp(high, silver, rim);
+            float rim = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(normal, MoonDir)), 4) * 0.34f * (1f - Mathf.Clamp01(matGlow0));
+            Color rimCol = new Color32(170, 171, 250, 255);
+            low = Color.Lerp(low, rimCol, rim);
+            high = Color.Lerp(high, rimCol, rim);
         }
         int i = verts.Count;
         verts.Add(a); verts.Add(b); verts.Add(c); verts.Add(d);
+        if (isCloth)
+        {
+            cloth ??= new List<Vector2>(verts.Count);
+            while (cloth.Count < i) cloth.Add(Vector2.zero);
+            cloth.Add(new Vector2(w0, 0f));
+            cloth.Add(new Vector2(w1, 0f));
+            cloth.Add(new Vector2(w1, 1f));
+            cloth.Add(new Vector2(w0, 1f));
+        }
         if (smooth)
         {
             plain ??= new List<Color>(); faceNormal ??= new List<Vector3>();
             Color lo = rawLow, hi = rawHigh;
-            lo.a = hi.a = glow;
+            lo.a = matGlow0; hi.a = matGlow0;
             plain.Add(lo); plain.Add(lo); plain.Add(hi); plain.Add(hi);
             for (int k = 0; k < 4; k++) faceNormal.Add(normal);
         }
-        Color l = Lit(low, light, glow), h = Lit(high, light, glow);
+        Color l = Lit(low, light, matGlow0), h = Lit(high, light, matGlow0);
         colors.Add(l);
-        if (edge.HasValue) l.a = edge.Value;
+        if (edge.HasValue) l.a = matGlow1;
         colors.Add(l);
         Color end = h;
-        if (edge.HasValue) end.a = edge.Value;
+        if (edge.HasValue) end.a = matGlow1;
         colors.Add(end); colors.Add(h);
         tris.Add(i); tris.Add(i + 2); tris.Add(i + 1); tris.Add(i); tris.Add(i + 3); tris.Add(i + 2);
     }
@@ -216,7 +255,8 @@ public class PropMesh
                 if (moonlit)
                 {
                     float rim = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(normal, MoonDir)), 4) * 0.34f * (1f - Mathf.Clamp01(glow));
-                    c = Color.Lerp(c, new Color32(170, 171, 250, 255), rim);
+                    Color rimCol = new Color32(170, 171, 250, 255);
+                    c = Color.Lerp(c, rimCol, rim);
                 }
                 Color lit = Lit(c, light, glow);
                 lit.a = colors[i].a; // keeps edge alpha set by Quad

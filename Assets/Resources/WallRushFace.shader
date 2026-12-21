@@ -17,6 +17,7 @@ Shader "WallRush/Face"
             float4 _Edges[5];
             half2 _Visibility;
             half3 _Low, _High;
+            half _Mono;
             struct v2f { float4 pos : SV_POSITION; float4 sides : TEXCOORD0; float4 cap : TEXCOORD1; };
             v2f vert(float4 vertex : POSITION, float2 uv : TEXCOORD0)
             {
@@ -40,8 +41,10 @@ Shader "WallRush/Face"
                 half3 glass = lerp(_Low, _High, saturate(i.cap.y * 0.7 + 0.5));
                 half2 p = i.cap.wy;
                 glass *= 0.64 + 0.27 * step(abs(p.x), abs(p.y)) + 0.23 * step(0, p.x);
-                half3 ink = lerp(half3(0.006, 0.004, 0.033), glass, fill);
+                half3 darkInk = lerp(half3(0.006, 0.004, 0.033), half3(0.014, 0.014, 0.014), _Mono);
+                half3 ink = lerp(darkInk, glass, fill);
                 half3 ice = lerp(half3(0.74, 0.76, 1), half3(1, 0.98, 1), saturate(0.65+i.cap.y));
+                ice = lerp(ice, half3(0.95, 0.95, 0.95), _Mono);
                 half alpha = lerp(1, 0.89 * _Visibility.y, fill);
                 return half4(lerp(ink, ice, stroke), alpha * _Visibility.x);
             }

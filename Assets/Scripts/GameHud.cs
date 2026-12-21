@@ -89,7 +89,9 @@ public class GameHud : MonoBehaviour
         bool pale = fx.Pale;
         gm.scoringText.color = pale ? ThemeFx.RGB(0x271837) : scoreInk;
         scoreBackdrop.enabled = !pale;
-        rushLabel.color = pale || fx.world == World.Orbit ? ThemeFx.RGB(0x291934) : new Color(1f, 1f, 1f, 0.85f);
+        rushLabel.color = pale ? ThemeFx.RGB(0x10182b)
+            : fx.world == World.Orbit ? new Color(0.92f, 0.99f, 1f, 0.96f)
+            : new Color(1f, 1f, 1f, 0.85f);
         // Diamond icons follow the theme's diamond colour (in game and on the game-over bar)
         string id = ThemeManager.Instance.activeTheme.themeID;
         diamondIcon.color = DiamondTint.Icon(diamondIconColor, id);

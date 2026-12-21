@@ -46,7 +46,7 @@ public sealed class SideWorld
         }
         ResetAir();
         Color tint = fx.world == World.Citadel ? ThemeFx.RGB(0xb071dd) : fx.lamp;
-        tint.a = fx.world == World.Citadel ? 0.091f : light ? 0.036f : 0.105f;
+        tint.a = fx.world == World.Citadel ? 0.091f : fx.world == World.Bloom ? 0.042f : light ? 0.036f : 0.105f;
         horizonMat.color = tint;
         particleMat.SetFloat("_DstBlend", (float)(light ? BlendMode.OneMinusSrcAlpha : BlendMode.One));
         ambient.Clear();

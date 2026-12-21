@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using static ThemeFx;
 
 /// <summary>One active world's rolling side terraces, distant constructions and free-moving inhabitants.</summary>
@@ -10,9 +11,12 @@ internal sealed class LivingVista
     private readonly Transform habitat;
     private readonly HorizonModel horizon;
     private readonly Material paint;
+    private Material scoutBeamMat, lighthouseBeamMat;
+    private Transform lighthouseBeam;
     private readonly List<Mesh> meshes = new();
     private readonly List<Transform> actors = new();
     private static readonly int Seconds = Shader.PropertyToID("_Seconds");
+    private static readonly int BeatId  = Shader.PropertyToID("_Beat");
     private float clock, distance;
     private readonly Transform[] shelves;
     private PropMesh m;
@@ -45,7 +49,7 @@ internal sealed class LivingVista
         shelves = new Transform[3];
         for (int i = 0; i < shelves.Length; i++)
         {
-            m = world == World.Reef ? PropMesh.Smoothed() : new PropMesh();
+            m = world is World.Alpine or World.Cove or World.Orbit or World.Bloom or World.Reef or World.Fossil or World.Sugar or World.Hollow ? PropMesh.Smoothed() : new PropMesh();
             for (int side = -1; side <= 1; side += 2)
             {
                 int k = (i + (side > 0 ? 1 : 0) + (int)world) % 3;
@@ -59,10 +63,12 @@ internal sealed class LivingVista
         }
         paint = new Material(Resources.Load<Shader>("WallRushVista"));
         paint.SetColor("_Mist", fx.mist);
+        if (world == World.Orbit) paint.SetFloat("_Grain", 0.56f); // crisp chiseled volcanic rock texture on swirling planetary boulders
+        if (world == World.Hollow) paint.SetFloat("_Haze", 0.14f); // keep ink-black Gothic bats razor-crisp against the silver Full Moon!
         // Even the undrawn third rolling section ends before Z=170. Keep flying
         // models behind it and the fixed architecture behind their swept volume.
-        if (world != World.Reef)
-            m = new PropMesh();
+        if (world != World.Reef && world != World.Bloom && world != World.Sugar && world != World.Hollow)
+            m = world == World.Cove ? PropMesh.Smoothed() : new PropMesh();
         switch (world)
         {
         case World.Alpine:
@@ -75,26 +81,28 @@ internal sealed class LivingVista
             OrbitalScenery.Horizon(m);
             break;
         case World.Bloom:
-            CapForest();
+            // Restored Background(5) parallax jungle silhouettes, spiral sanctuary huts & alien palms own the skyline (ZERO giant mushrooms!)
             break;
         case World.Fossil:
             Mesas();
             break;
         case World.Sugar:
-            SugarHills();
+            // Removed jagged SugarHills() skyline ribbons so Background(8)'s illustrated cotton-candy hills & Giant Heart Tree shine cleanly!
             break;
         case World.Hollow:
-            Woods();
+            // Removed ugly polygonal Woods() skyline so Background(9)'s monochrome Haunted Manor, bleached Moon & dead trees shine!
             break;
         }
         Transform highlands = null;
-        if (world != World.Reef)
+        if (world != World.Reef && world != World.Bloom && world != World.Sugar && world != World.Hollow)
         {
             highlands = new GameObject("Highlands").transform;
             highlands.SetParent(root, false);
-            highlands.localPosition = world == World.Bloom ? new(0, -1.06f, 252) : new Vector3(0, 4.36f, -50.5f) * (1f - 5.6f);
+            highlands.localPosition = new Vector3(0, 4.36f, -50.5f) * (1f - 5.6f);
             highlands.localScale = Vector3.one * 5.6f;
             GameJuice.NewMesh(world + " skyline", highlands, Finish("Skyline"), paint, 0);
+            if (world == World.Cove)
+                MountLighthouseBeam(highlands);
         }
         if (world == World.Bloom)
             horizon = new HorizonModel(fx, root);
@@ -122,9 +130,11 @@ internal sealed class LivingVista
             break;
         case World.Cove:
         case World.Fossil:
-        case World.Sugar:
         case World.Hollow:
             Flock();
+            break;
+        case World.Sugar:
+            // Theme (8) uses CandyFx's illustrated hinged Gossamer Fairytale Butterflies instead of clunky low-poly birds!
             break;
         }
     }
@@ -154,6 +164,8 @@ internal sealed class LivingVista
         foreach (Mesh mesh in meshes)
             Object.Destroy(mesh);
         horizon?.Dispose();
+        if (scoutBeamMat != null) Object.Destroy(scoutBeamMat);
+        if (lighthouseBeamMat != null) Object.Destroy(lighthouseBeamMat);
         Object.Destroy(paint);
     }
 
@@ -173,6 +185,12 @@ internal sealed class LivingVista
             shelves[(i+first)%3].localPosition = Vector3.forward * (72*i);
         paint.SetFloat(Seconds, clock);
         horizon?.Tick(clock);
+        if (lighthouseBeam != null)
+        {
+            // Twin opposing volumetric golden lighthouse beams sweeping steadily across the twilight harbor sky & Skull Cave!
+            lighthouseBeam.localRotation = Quaternion.Euler(4f, 18f + clock * 26f, -2.5f);
+            lighthouseBeamMat.SetFloat(BeatId, BeatClock.Pulse);
+        }
         switch (world)
         {
         case World.Alpine:
@@ -182,26 +200,29 @@ internal sealed class LivingVista
             actors[0].localRotation = Quaternion.Euler(0, 18, 3 * slide);
             break;
         case World.Orbit:
-            actors[0].localRotation = Quaternion.Euler(81, 8, clock * 6.4f);
-            for (int i = 1; i <= 2; i++)
-            {
-                float a = clock * 0.26f + Mathf.PI * (i - 1);
-                actors[i].localPosition =
-                    new((i == 1 ? 1 : -1) * (11.7f + 3.2f * Mathf.Cos(a)), 10.5f + 2.7f * Mathf.Sin(a), -13 + Mathf.Sin(a));
-                actors[i].localRotation = Quaternion.Euler(clock * 27, 21, 18 * Mathf.Cos(a));
-            }
+            // All three nested planetary debris rings swirl around the Z-axis (facing the camera, matching the Black Hole vortex plane),
+            // spinning faster closer to the event horizon (real Keplerian orbital pull — no horizontal-axis carousel or floating atoms).
+            actors[0].localRotation = Quaternion.Euler(4f, 0f, clock * 5.8f);
+            actors[1].localRotation = Quaternion.Euler(6f, 0f, clock * 11.2f);
+            actors[2].localRotation = Quaternion.Euler(8f, 0f, clock * 18.5f);
             break;
         case World.Bloom:
+            if (scoutBeamMat != null) scoutBeamMat.SetFloat(BeatId, BeatClock.Pulse);
             for (int i = 0; i < actors.Count; i++)
             {
-                float phase = clock * 0.61f + i * 2.91f;
-                actors[i].localPosition = new((i == 0 ? 1 : -1) * (11.3f + 3.7f * Mathf.Cos(phase)), 9.37f + 1.47f * Mathf.Sin(phase * 1.57f),
-                                              1 + 3 * Mathf.Sin(phase));
-                actors[i].localRotation = Quaternion.Euler(10, clock * 61, 14 * Mathf.Sin(phase));
+                float phase = clock * 0.72f + i * 3.14f;
+                float dir = i == 0 ? 1f : -1f;
+                actors[i].localPosition = new Vector3(
+                    dir * (12.2f + 4.2f * Mathf.Cos(phase)),
+                    10.6f + 1.95f * Mathf.Sin(phase * 1.55f),
+                    1.2f + 3.6f * Mathf.Sin(phase));
+                actors[i].localRotation = Quaternion.Euler(10f * Mathf.Cos(phase), clock * 84f * dir, 16f * Mathf.Sin(phase));
             }
             break;
         case World.Reef:
             Swim();
+            break;
+        case World.Sugar:
             break;
         default:
             Fly();
@@ -216,18 +237,13 @@ internal sealed class LivingVista
         switch (world)
         {
         case World.Citadel:
-        case World.Alpine:
             for (int j = 0; j < 3; j++)
             {
                 Vector3 foot = p + new Vector3((j - 1) * 0.78f, 0, j * 1.84f);
                 float h = size * (j == variant ? 7.2f : 3.35f + j * 0.64f);
-                if (world == World.Citadel)
-                    MoonGrove.Pine(m, foot.x, foot.y - 0.13f, foot.z, h, j * 3 - 4);
-                else
-                    Fir(foot, h);
+                MoonGrove.Pine(m, foot.x, foot.y - 0.13f, foot.z, h, j * 3 - 4);
             }
             m.AnimateFrom(first, p.y + 0.49f, size * 6, z, 0.18f);
-            if (world == World.Citadel)
             {
                 Vector3 rock = p - Vector3.forward * 2.23f;
                 Shelf(rock, 2.4f * size, 1.4f * size, 0x271b4c, 0x574983);
@@ -239,21 +255,22 @@ internal sealed class LivingVista
                 }
             }
             break;
+        case World.Alpine:
+            // Smooth snow-laden Alpine pine groves & glacier ice outcrops sunk cleanly into the outer snow terrace
+            new AlpineScenery(m, Matrix4x4.TRS(p + Vector3.down * 0.28f * size, Quaternion.Euler(0, x * 7 + z * 11, 0), Vector3.one * 1.78f * size))
+                .Cluster(variant == 1 ? 1 : 0, x + z);
+            break;
         case World.Cove:
-            Shelf(p, 2.38f * size, 1.17f, 0x3a1f36, 0x843b49);
-            Palm(p + Vector3.up * 1.05f, 5.7f * size, Mathf.Sign(x));
-            Palm(p + new Vector3(0.83f, 0.78f, -0.94f), 3.8f * size, -Mathf.Sign(x));
-            m.AnimateFrom(first, p.y + 2, 5.12f, z, 0.35f, 0.13f);
+            new PirateScenery(m, Matrix4x4.TRS(p, Quaternion.Euler(0, x * 7f + z * 9f, 0), Vector3.one * size))
+                .Shelf(variant, x + z);
             break;
         case World.Orbit:
             var frame = Matrix4x4.TRS(p, Quaternion.Euler(0, Mathf.Sign(x)*26, 0), Vector3.one*size);
             new OrbitalScenery(m, frame).Shelf(variant);
             break;
         case World.Bloom:
-            Cap(p, (variant == 1 ? 5.1f : 6.42f) * size, variant);
-            if (variant == 2)
-                Cap(p + new Vector3(-0.74f, 0, 2.1f), 3.45f * size, 0);
-            m.AnimateFrom(first, p.y + 1, 5, z, 0.19f, 0.24f, 0.22f);
+            new AlienScenery(m, Matrix4x4.TRS(p, Quaternion.Euler(0, x * 9f + z * 7f, 0), Vector3.one * size))
+                .Shelf(variant, x + z);
             break;
         case World.Reef:
             // Same reef models as the verge, larger and sunk into the slope so nothing floats
@@ -261,18 +278,17 @@ internal sealed class LivingVista
                 .Cluster(variant == 0 ? 0 : variant == 1 ? 4 : 1, x + z);
             break;
         case World.Fossil:
-            Bluff(p, 2.5f * size, variant == 1 ? 5.72f : 2.13f * size);
-            if (variant == 2)
-                Spine(p, Mathf.Sign(x), 1.17f);
+            // Larger sun-carved desert ruins, rune obelisks & arches sunk into the outer dune terrace
+            new DesertScenery(m, Matrix4x4.TRS(p + Vector3.down * 0.32f * size, Quaternion.Euler(0, x * 7 + z * 11, 0), Vector3.one * 2.05f * size))
+                .Cluster(variant == 0 ? 1 : variant == 1 ? 6 : 0, x + z);
             break;
         case World.Sugar:
-            SugarBed(p, size, variant);
-            m.AnimateFrom(first, p.y + 0.61f, 2.4f, z, 0.08f, 0.058f);
+            new CandyScenery(m, Matrix4x4.TRS(p, Quaternion.Euler(0f, x * 7f + z * 9f, 0f), Vector3.one * size))
+                .Shelf(variant, x + z);
             break;
         case World.Hollow:
-            Crooked(p, 6.92f * size, -Mathf.Sign(x));
-            Crooked(p + new Vector3(0.72f, 0, 3.17f), 4.93f * size, Mathf.Sign(x));
-            m.AnimateFrom(first, p.y + 1.35f, 6, z, 0.28f);
+            new NoirScenery(m, Matrix4x4.TRS(p, Quaternion.Euler(0f, x * 7f + z * 9f, 0f), Vector3.one * size))
+                .Shelf(variant, x + z);
             break;
         }
     }
@@ -295,54 +311,44 @@ internal sealed class LivingVista
         }
     }
 
-    private readonly Vector3 cableLeft = new(-18.3f, 14.2f, 5), cableRight = new(-8.9f, 10.56f, 14);
+    private readonly Vector3 cableLeft = new(-18.5f, 13.8f, 5), cableRight = new(-9.4f, 10.2f, 14);
     private void Glacier()
     {
-        for (int s = -1; s <= 1; s += 2)
-        {
-            for (int j = 0; j < 6; j++)
-            {
-                float x = s * (19.8f + 3.71f * j), z = 32 + Mathf.Sin(j * 7.1f + s) * 12 + 2 * j,
-                      h = 8.6f + Mathf.Abs(Mathf.Sin(j * 4.83f + s)) * 9;
-                m.Move(x, 0, z, j % 2 * 10 - 5);
-                float r = 4.7f + j * 0.8f;
-                m.Lathe(6, RGB(0x3b465b), RGB(0x9daac0), 0, new(r, -1), new(r * 1.2f, h * 0.29f), new(r * 0.81f, h * 0.72f), new(r * 0.61f, h));
-                m.Lathe(6, RGB(0xd8e1ef), RGB(0xffffff), 0.19f, new(r * 0.84f, h * 0.73f), new(r * 0.46f, h * 1.02f), new(0, h * 1.21f));
-                float foot = s * (13.27f + j * 1.96f);
-                Fir(new(foot, -0.04f, 21 + j * 1.7f), 4.65f + 2.4f * Mathf.Sin(j * 2.11f));
-            }
-        }
+        // Leave the user's painted snowy Alpine mountains unobstructed (no flat far shelf or floating distant cones).
+        // Keep the sleek Alpine cable-car pylons rooted deep behind the rolling foreground snow banks.
         foreach (Vector3 p in new[] { cableLeft, cableRight })
         {
-            Tube(0x324963, 0.37f, 0.18f, new(p.x, -0.07f, p.z), p + Vector3.up * 0.61f);
-            m.Move(p.x, p.y, p.z).Box(new(1.54f, 0.36f, 0.84f), RGB(0x405579), RGB(0x476085), 0);
+            Tube(0x2d4157, 0.28f, 0.12f, new(p.x, -10.0f, p.z), p + Vector3.up * 0.55f);
+            m.Move(p.x, p.y, p.z).Box(new(1.36f, 0.28f, 0.70f), RGB(0x3a4f69), RGB(0x5a738f), 0);
+            m.Move(p.x, p.y + 0.28f, p.z).Box(new(1.38f, 0.12f, 0.72f), RGB(0xcfe0f2), RGB(0xf7fbff), 0.2f);
         }
-        Tube(0x263c54, 0.054f, 0.054f, cableLeft, cableRight);
+        Tube(0x22364a, 0.044f, 0.044f, cableLeft, cableRight);
     }
 
     private void Gondola()
     {
-        m = new PropMesh();
-        Tube(0x263b4d, 0.08f, 0.08f, Vector3.zero, Vector3.down * 0.81f);
+        m = PropMesh.Smoothed();
+        Tube(0x263b4d, 0.07f, 0.07f, Vector3.zero, Vector3.down * 0.81f);
         m.Move(0, -2.71f, 0).Box(new(2.23f, 1, 1.65f), RGB(0xa02832), RGB(0xff4235), 0.22f);
-        m.Move(0, -1.71f, 0).Box(new(2.19f, 0.82f, 1.54f), RGB(0x123453), RGB(0x4887a9), 0);
+        m.Move(0, -1.71f, 0).Box(new(2.19f, 0.82f, 1.54f), RGB(0x163a5c), RGB(0x4b8eb5), 0);
         m.Move(0, -0.94f, 0).Box(new(2.43f, 0.23f, 1.86f), RGB(0xc32a29), RGB(0xff4243), 0.22f);
+        m.Move(0, -0.71f, 0).Box(new(2.38f, 0.14f, 1.80f), RGB(0xcfe0f2), RGB(0xf7fbff), 0.22f); // snow dusting on gondola roof
         for (int i = -1; i <= 1; i++)
-            m.Move(i * 0.64f, -1.59f, -0.81f).Box(new(0.49f, 0.56f, 0.09f), RGB(0xff9948), RGB(0xffdb9a), 0.6f);
+            m.Move(i * 0.64f, -1.59f, -0.81f).Box(new(0.49f, 0.56f, 0.09f), RGB(0xffb454), RGB(0xffe6a8), 0.68f);
         Actor("Crossing cabin", Finish("Mountain lift"), 1);
     }
 
     private void Palm(Vector3 p, float h, float lean)
     {
-        Vector3 top = p + new Vector3(lean * h * 0.22f, h, 0);
-        Tube(0x542537, h * 0.064f, h * 0.027f, p, Vector3.Lerp(p, top, 0.54f) - Vector3.right * lean * 0.42f, top);
-        for (int j = 0; j < 7; j++)
-        {
-            m.at = Matrix4x4.TRS(top, Quaternion.Euler(0, 51 * j, j % 2 * 18), Vector3.one * h);
-            var leaf = RGB(j % 2 == 0 ? 0x195658 : 0x296365);
-            m.Quad(new(0, 0, 0), new(0.22f, 0.11f, 0.094f), new(0.51f, -0.14f, 0), new(0.24f, 0.16f, 0), leaf, leaf, 0);
-            m.Quad(new(0, 0, 0), new(0.24f, 0.16f, 0), new(0.51f, -0.14f, 0), new(0.22f, 0.11f, -0.094f), leaf, RGB(0x132a46), 0);
-        }
+        // Sculpted feathered-frond twilight coastal palm (from PirateKit) replacing the old 2-quad triangular palms!
+        Mesh mesh = PirateKit.Get(lean > 0f ? "palmBg0" : "palmBg1");
+        if (mesh == null) return;
+        float refH = lean > 0f ? 4.55f : 3.65f;
+        float scale = h / refH;
+        float yaw = lean > 0f ? 14f : -18f;
+        m.at = Matrix4x4.TRS(p, Quaternion.Euler(0f, yaw, 0f), Vector3.one * scale);
+        m.Imported(mesh, 1f);
+        m.at = Matrix4x4.identity;
     }
 
     private void Headlands()
@@ -360,51 +366,124 @@ internal sealed class LivingVista
             }
             else
             {
+                // Sculpted 14-sided red-and-cream coastal lighthouse with wrought-iron gallery & glowing golden lantern room
                 m.Move(-14.7f, 5.05f, 20.6f);
                 for (int j = 0; j < 4; j++)
                 {
-                    Color stripe = RGB(j % 2 == 0 ? 0x822b3a : 0xf7ba94);
-                    m.Lathe(8, stripe, stripe, 0.08f, new(1.94f - j * 0.21f, j * 1.65f), new(1.73f - j * 0.21f, (j + 1) * 1.65f));
+                    Color stripe = RGB(j % 2 == 0 ? 0x9c2c3c : 0xf9cda0);
+                    m.Lathe(14, stripe, stripe, 0.08f, new(1.96f - j * 0.21f, j * 1.65f), new(1.75f - j * 0.21f, (j + 1) * 1.65f));
                 }
-                m.Lathe(8, RGB(0x2e1b3c), RGB(0x533255), 0, new(1.93f, 6.6f), new(1.93f, 7.06f), new(1, 7.21f));
-                m.Lathe(8, RGB(0xff802c), RGB(0xffe07a), 1, new(1.03f, 7.19f), new(1.03f, 8.57f));
-                m.Lathe(8, RGB(0x6f2840), RGB(0x291c3a), 0, new(1.61f, 8.57f), new(0.21f, 9.83f), new(0, 10.6f));
+                m.Lathe(14, RGB(0x2b1936), RGB(0x523154), 0, new(1.98f, 6.60f), new(2.04f, 7.06f), new(1.12f, 7.22f));
+                m.Lathe(14, RGB(0xff9228), RGB(0xfff1a8), 1f, new(1.06f, 7.20f), new(1.06f, 8.60f));
+                m.Lathe(14, RGB(0x7c2a3f), RGB(0x2b1b36), 0, new(1.68f, 8.60f), new(0.24f, 9.88f), new(0f, 10.75f));
             }
-            for (int j = 0; j < 4; j++)
+            // Low outer timber harbor mooring posts with rope swag (ZERO floating orange lollipop blobs behind Skull Cave!)
+            for (int j = 2; j < 4; j++)
             {
-                Vector3 post = new(s * (8.77f + j * 1.96f), -0.8f, 34 - j * 2);
-                float h = 4 + j * 0.47f;
-                Tube(0x582c35, 0.42f, 0.32f, post, post + Vector3.up * h);
-                m.Move(post.x, post.y + h, post.z).Ball(0.39f, RGB(0xff5529), RGB(0xffbd55), 0.98f, 6, 1.93f);
-                if (j > 0)
-                    Tube(0xb8764c, 0.081f, 0.081f, post + Vector3.up * (h - 0.81f), post + new Vector3(-1 * s, h - 1.65f, 1),
-                         post + new Vector3(-1.96f * s, h - 1.28f, 2));
+                Vector3 post = new(s * (10.2f + j * 1.95f), -0.8f, 34 - j * 2);
+                float h = 2.8f + j * 0.32f;
+                Tube(0x4c242c, 0.34f, 0.26f, post, post + Vector3.up * h);
+                if (j == 3)
+                    Tube(0xc88d58, 0.075f, 0.075f, post + Vector3.up * (h - 0.55f), post + new Vector3(-0.98f * s, h - 1.25f, 1f),
+                         post + new Vector3(-1.95f * s, h - 0.85f, 2f));
             }
         }
     }
 
+    private void MountLighthouseBeam(Transform highlands)
+    {
+        Shader pirateShader = Resources.Load<Shader>("WallRushPirate");
+        if (pirateShader == null) return;
+        lighthouseBeamMat = new Material(pirateShader) { name = "Pirate lighthouse volumetric beam" };
+        lighthouseBeamMat.SetFloat("_Mode", 1f);
+        lighthouseBeamMat.SetFloat("_Strength", 0.36f);
+        lighthouseBeamMat.SetColor("_Tint", RGB(0xffd070));
+        lighthouseBeamMat.SetColor("_Accent", RGB(0xfff6d2));
+        lighthouseBeamMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        lighthouseBeamMat.SetFloat("_DstBlend", (float)BlendMode.One);
+
+        // Twin opposing soft volumetric spotlight cones emerging directly from the lighthouse lantern room (-14.7, 12.95, 20.6)
+        Mesh beamMesh = BuildTwinLighthouseCone(16, 0.82f, 4.45f, 28.0f);
+        beamMesh.UploadMeshData(true);
+        meshes.Add(beamMesh);
+
+        lighthouseBeam = GameJuice.NewMesh("Lighthouse spotlight beam", highlands, beamMesh, lighthouseBeamMat, 5).transform;
+        lighthouseBeam.localPosition = new Vector3(-14.7f, 12.95f, 20.6f);
+    }
+
+    private static Mesh BuildTwinLighthouseCone(int segs, float rNear, float rFar, float length)
+    {
+        var verts = new List<Vector3>();
+        var norms = new List<Vector3>();
+        var uvs   = new List<Vector2>();
+        var tris  = new List<int>();
+        const int rows = 6;
+        for (int dir = -1; dir <= 1; dir += 2)
+        {
+            int baseIdx = verts.Count;
+            for (int r = 0; r <= rows; r++)
+            {
+                float v = r / (float)rows;
+                float x = dir * Mathf.Lerp(0.85f, length, v);
+                float rad = Mathf.Lerp(rNear, rFar, v);
+                for (int s = 0; s <= segs; s++)
+                {
+                    float u = s / (float)segs;
+                    float a = u * Mathf.PI * 2f;
+                    float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                    verts.Add(new Vector3(x, ca * rad, sa * rad));
+                    norms.Add(new Vector3(-dir * 0.14f, ca, sa).normalized);
+                    uvs.Add(new Vector2(u, v));
+                }
+            }
+            int stride = segs + 1;
+            for (int r = 0; r < rows; r++)
+                for (int s = 0; s < segs; s++)
+                {
+                    int i = baseIdx + r * stride + s;
+                    tris.Add(i); tris.Add(i + stride); tris.Add(i + 1);
+                    tris.Add(i + 1); tris.Add(i + stride); tris.Add(i + stride + 1);
+                }
+        }
+        var mesh = new Mesh { name = "Lighthouse twin volumetric beam" };
+        mesh.SetVertices(verts);
+        mesh.SetNormals(norms);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(tris, 0);
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
     private void Satellite()
     {
-        m = new PropMesh();
-        for (int j = 0; j < 23; j++)
+        // Three nested Z-axis swirling rings of high-detail sculpted planetary volcanic boulders (from BlackHoleKit)
+        // orbiting cleanly around the outer cosmic sky complementing Asset 3@2x's inner painted swirling rocks!
+        Vector3 vortexCenter = new(0f, 6.8f, 4.5f);
+        void BuildRockRing(string label, int count, float rMin, float rMax, float sMin, float sMax, float seed, float zOff)
         {
-            float a = j * 2.4f, r = 17.6f + 3.75f * Mathf.Sin(j * 4.4f), k = 0.6f + 0.55f * Mathf.Cos(j * 1.73f);
-            m.Move(r * Mathf.Cos(a), r * Mathf.Sin(a), 1.38f * Mathf.Cos(j * 0.87f), j * 47, j * 27, 0.28f + 0.78f * k);
-            m.Lathe(5, RGB(0x2e2243), RGB(0xc7634a), 0, new(0, -1.11f), new(1, -0.29f), new(0.76f, 0.61f), new(0, 1.43f));
+            m = PropMesh.Smoothed();
+            for (int j = 0; j < count; j++)
+            {
+                float a = j * (Mathf.PI * 2f / count) + 0.35f * Mathf.Sin(j * 3.1f + seed);
+                float t = 0.5f + 0.5f * Mathf.Sin(j * 4.3f + seed * 1.7f);
+                float r = Mathf.Lerp(rMin, rMax, t);
+                float sz = Mathf.Lerp(sMin, sMax, 0.5f + 0.5f * Mathf.Cos(j * 2.7f + seed));
+                float rx = r * Mathf.Cos(a), ry = r * Mathf.Sin(a), rz = 1.6f * Mathf.Sin(j * 1.9f + seed);
+                Vector3 nonUniform = new(sz * (0.85f + 0.30f * Mathf.Abs(Mathf.Sin(j * 2.1f + seed))),
+                                         sz * (0.80f + 0.32f * Mathf.Abs(Mathf.Cos(j * 3.3f + seed))),
+                                         sz * (0.85f + 0.25f * Mathf.Abs(Mathf.Sin(j * 4.7f + seed))));
+                m.at = Matrix4x4.TRS(new Vector3(rx, ry, rz),
+                                     Quaternion.Euler(j * 43f + seed * 19f, j * 67f, j * 31f - seed * 11f),
+                                     nonUniform);
+                float brightness = 0.86f + 0.26f * (0.5f + 0.5f * Mathf.Sin(j * 5.1f + seed));
+                Mesh boulder = BlackHoleKit.Get("boulder" + (j % 3));
+                if (boulder != null) m.Imported(boulder, brightness);
+            }
+            Actor(label, Finish(label), 0.78f).localPosition = vortexCenter + Vector3.forward * zOff;
         }
-        Actor("Orbital rubble", Finish("Asteroid belt"), 0.69f).localPosition = new(0, 14.72f, 6.5f);
-        m = new PropMesh();
-        m.Move(0, -0.67f, 0).Box(new(1.4f, 1.34f, 1.27f), RGB(0xe57027), RGB(0xffb357), 0.36f);
-        Tube(0xb0dbf9, 0.11f, 0.11f, new(-3, 0, 0), new(3, 0, 0));
-        for (int s = -1; s <= 1; s += 2)
-        {
-            m.Move(s * 2.25f, -0.83f, 0).Box(new(2.53f, 1.66f, 0.24f), RGB(0x174364), RGB(0x3e7aa8), 0.21f);
-            for (int j = 0; j < 4; j++)
-                m.Move(s * (1.18f + j * 0.69f), -0.83f, -0.13f).Box(new(0.063f, 1.66f, 0.042f), RGB(0x51dbfe), RGB(0x93ecff), 0.55f);
-        }
-        Mesh satellite = Finish("Solar arrays");
-        Actor("Survey satellite", satellite, 1);
-        Actor("Relay satellite", satellite, 0.62f);
+        BuildRockRing("Outer vortex rocks", 22, 18.4f, 24.4f, 0.48f, 1.08f, 1.1f, 3.5f);
+        BuildRockRing("Mid vortex rocks",   18, 13.4f, 17.6f, 0.38f, 0.84f, 2.7f, 1.2f);
+        BuildRockRing("Inner vortex rocks", 14,  9.4f, 12.6f, 0.28f, 0.56f, 4.3f, -1.0f);
     }
 
     private void Cap(Vector3 p, float h, int variant)
@@ -438,15 +517,75 @@ internal sealed class LivingVista
 
     private void Scouts()
     {
-        m = new PropMesh();
-        m.Lathe(9, RGB(0x203544), RGB(0x7350b1), 0, new(0, -0.46f), new(1.72f, 0), new(1.41f, 0.21f), new(0.71f, 0.42f), new(0, 0.51f));
-        m.Lathe(9, RGB(0xd2ff59), RGB(0xcdfa51), 1, new(1.76f, 0), new(1.63f, 0.13f));
-        m.Move(0, 0.37f, 0).Ball(0.74f, RGB(0x12808f), RGB(0x52ffff), 0.59f, 7, 0.8f);
-        for (int i = 0; i < 5; i++)
-            m.Move(0.41f * Mathf.Sin(i * 2), -i * 0.45f - 0.61f, 0).Ball(0.13f, RGB(0xbbfb55), RGB(0xbbfb55), 1, 5);
-        Mesh model = Finish("Scout");
-        Actor("Gatherer", model, 1);
-        Actor("Scout", model, 0.72f);
+        // Sleek obsidian-black & brushed jade-titanium Alien Scout UFO interceptors matching the Mothership
+        // (continuous glowing emerald-cyan slit bands — ZERO dotted spheres, ZERO hanging balls!)
+        m = PropMesh.Smoothed();
+        m.Lathe(20, RGB(0x0a1014), RGB(0x1e3238), 0.04f,
+            new(0f, -0.44f), new(0.84f, -0.34f), new(1.80f, -0.04f), new(1.86f, 0.06f));
+        m.Lathe(20, RGB(0x4a686c), RGB(0x92b8b4), 0.10f,
+            new(1.86f, 0.06f), new(1.78f, 0.14f), new(1.24f, 0.34f), new(0f, 0.44f));
+        m.Lathe(20, RGB(0x36ff84), RGB(0xdcffef), 0.96f, new(1.88f, 0.00f), new(1.86f, 0.10f));
+        m.Lathe(20, RGB(0x36ff84), RGB(0x6effa8), 0.78f, new(1.44f, 0.24f), new(1.36f, 0.30f));
+        m.Lathe(16, RGB(0x36ff84), RGB(0xd8ffee), 1f, new(0f, -0.50f), new(0.68f, -0.44f), new(0.76f, -0.32f));
+        m.Move(0f, 0.32f, 0f).Ball(0.76f, RGB(0x0f5c58), RGB(0xa8fff2), 0.72f, 14, 0.72f);
+        Mesh model = Finish("Scout saucer");
+
+        // Pure Alien Emerald-Green scanner cone attached beneath each Scout UFO (ZERO purple!)
+        Shader alienShader = Resources.Load<Shader>("WallRushAlien");
+        scoutBeamMat = new Material(alienShader) { name = "Scout UFO scanner beam" };
+        scoutBeamMat.SetFloat("_Mode", 2f);
+        scoutBeamMat.SetFloat("_Strength", 0.54f);
+        scoutBeamMat.SetColor("_Tint", RGB(0x36ff84));
+        scoutBeamMat.SetColor("_Accent", RGB(0x28efc4));
+        scoutBeamMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        scoutBeamMat.SetFloat("_DstBlend", (float)BlendMode.One);
+        Mesh beamMesh = BuildScoutBeamCone(18, 1.92f, 0.62f, -4.35f, -0.44f);
+        beamMesh.UploadMeshData(true);
+        meshes.Add(beamMesh);
+
+        Transform west = Actor("Scout West", model, 1.04f);
+        Transform east = Actor("Scout East", model, 0.78f);
+        GameJuice.NewMesh("Scout beam W", west, beamMesh, scoutBeamMat, 1);
+        GameJuice.NewMesh("Scout beam E", east, beamMesh, scoutBeamMat, 1);
+    }
+
+    private static Mesh BuildScoutBeamCone(int segs, float rBottom, float rTop, float yBottom, float yTop)
+    {
+        var verts = new List<Vector3>();
+        var norms = new List<Vector3>();
+        var uvs   = new List<Vector2>();
+        var tris  = new List<int>();
+        const int rows = 6;
+        for (int r = 0; r <= rows; r++)
+        {
+            float v = r / (float)rows;
+            float y = Mathf.Lerp(yBottom, yTop, v);
+            float rad = Mathf.Lerp(rBottom, rTop, v);
+            for (int s = 0; s <= segs; s++)
+            {
+                float u = s / (float)segs;
+                float a = u * Mathf.PI * 2f;
+                float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                verts.Add(new Vector3(ca * rad, y, sa * rad));
+                norms.Add(new Vector3(ca, 0.24f, sa).normalized);
+                uvs.Add(new Vector2(u, v));
+            }
+        }
+        int stride = segs + 1;
+        for (int r = 0; r < rows; r++)
+            for (int s = 0; s < segs; s++)
+            {
+                int i = r * stride + s;
+                tris.Add(i); tris.Add(i + stride); tris.Add(i + 1);
+                tris.Add(i + 1); tris.Add(i + stride); tris.Add(i + stride + 1);
+            }
+        var mesh = new Mesh { name = "Scout volumetric scanner beam" };
+        mesh.SetVertices(verts);
+        mesh.SetNormals(norms);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(tris, 0);
+        mesh.RecalculateBounds();
+        return mesh;
     }
 
     private void Shelf(Vector3 p, float r, float h, int low, int high)
@@ -494,8 +633,6 @@ internal sealed class LivingVista
                 Bluff(new(s * (16 + 5.1f * j), 0, 27 + j * 6.3f), 5.7f + j * 0.75f, h);
             }
             Bluff(new(s * 10.42f, -0.7f, 41), 4.1f, 6.6f);
-            if (s < 0)
-                Spine(new(s * 12.93f, 0.12f, 20), s, 1.56f);
         }
     }
 
@@ -596,47 +733,138 @@ internal sealed class LivingVista
 
     private void Flock()
     {
-        m = new PropMesh();
+        m = world is World.Fossil or World.Cove or World.Sugar or World.Hollow ? PropMesh.Smoothed() : new PropMesh();
         bool sweet = world == World.Sugar, bat = world == World.Hollow;
-        Color body = RGB(world == World.Cove ? 0xffecbe : sweet ? 0x823775 : 0x261a2a);
-        m.Ball(0.32f, body, body, 0.08f, 5, 0.65f);
-        for (int s = -1; s <= 1; s += 2)
+        Color body = RGB(world == World.Cove ? 0xf7e7cc : sweet ? 0x7b2254 : world == World.Fossil ? 0x452515 : 0x050506);
+        Color wingTip = world == World.Fossil ? RGB(0x6e3d22) : world == World.Cove ? RGB(0xd2bba6) : world == World.Hollow ? RGB(0x111114) : body;
+
+        if (sweet)
         {
-            if (sweet)
+            // Sculpted Luminous Fairytale Sugar-Blossom Butterfly (+X forward, matching Fly()'s velocity alignment!):
+            // High-glow gossamer sakura-pink, soft-lavender & cream-gold wings so they stay bright & pastel even from underneath!
+            Color bodyLo = RGB(0xc24888), bodyHi = RGB(0xff96c8);
+            Color foreInner = RGB(0xff529c), foreMid = RGB(0xff9cd0), foreTip = RGB(0xfffbe6);
+            Color hindInner = RGB(0xd684ff), hindTip = RGB(0xffdaf2);
+            Color antCol = RGB(0xffe0a8);
+
+            m.Move(0f, 0f, 0f, -90f);
+            m.Lathe(8, bodyLo, bodyHi, 0.56f,
+                new(0.02f, -0.40f), new(0.075f, -0.18f), new(0.10f, 0.04f), new(0.115f, 0.20f), new(0.07f, 0.32f), new(0f, 0.38f));
+            m.at = Matrix4x4.identity;
+
+            for (int s = -1; s <= 1; s += 2)
             {
-                m.Quad(new(0.26f, 0, 0), new(0.91f, 0.54f, s * 1.21f), new(0.06f, 0.66f, s * 1.37f), new(-0.1f, 0, 0), RGB(0xff7c3f),
-                       RGB(0xffec79), 0, -0.63f);
-                m.Quad(new(0, 0, 0), new(-0.23f, 0.44f, s * 0.96f), new(-0.93f, 0.27f, s * 0.82f), new(-0.26f, 0, 0), RGB(0x1380a2),
-                       RGB(0x56f0e1), 0, -0.61f);
+                // Delicate sweeping rose-gold antennae
+                m.Tube(4, 0.016f, 0.009f, bodyHi, antCol, 0.65f,
+                    new(0.32f, 0.05f, s * 0.04f), new(0.50f, 0.14f, s * 0.14f), new(0.60f, 0.19f, s * 0.24f));
+
+                // Luminous 3-segment gracefully curved scalloped forewings (bright gossamer glow 0.72..0.92!)
+                Vector3 f0a = new( 0.28f, 0.04f, s * 0.06f), f0b = new(-0.04f, 0.02f, s * 0.06f);
+                Vector3 f1a = new( 0.66f, 0.16f, s * 0.56f), f1b = new(-0.08f, 0.11f, s * 0.50f);
+                Vector3 f2a = new( 0.84f, 0.28f, s * 1.10f), f2b = new(-0.02f, 0.20f, s * 0.98f);
+                Vector3 f3a = new( 0.52f, 0.34f, s * 1.48f), f3b = new( 0.10f, 0.28f, s * 1.32f);
+                m.Quad(f0a, f1a, f1b, f0b, foreInner, foreMid, 0.72f, -0.28f);
+                m.Quad(f1a, f2a, f2b, f1b, foreMid,   foreTip, 0.82f, -0.62f);
+                m.Quad(f2a, f3a, f3b, f2b, foreTip,   foreTip, 0.92f, -0.94f);
+
+                // Rounded delicate pastel-lavender & blush hindwings tucked gracefully behind the forewings
+                Vector3 h0a = new(-0.02f, 0.02f, s * 0.06f), h0b = new(-0.34f, 0.00f, s * 0.05f);
+                Vector3 h1a = new(-0.06f, 0.10f, s * 0.52f), h1b = new(-0.62f, 0.07f, s * 0.46f);
+                Vector3 h2a = new(-0.14f, 0.18f, s * 0.96f), h2b = new(-0.66f, 0.14f, s * 0.82f);
+                m.Quad(h0a, h1a, h1b, h0b, hindInner, hindTip, 0.72f, -0.26f);
+                m.Quad(h1a, h2a, h2b, h1b, hindTip,   foreTip, 0.86f, -0.64f);
             }
-            else
+        }
+        else if (bat)
+        {
+            // Sleek Sculpted Gothic Vampire Bat (+X forward, matching Fly()'s velocity alignment — ZERO swan neck or beak!):
+            // Compact streamlined torso, tiny twin pointed ears, diamond tail membrane & 4-panel scalloped arched bat wings!
+            m.Move(0f, 0f, 0f, -90f);
+            m.at *= Matrix4x4.Scale(new(0.68f, 1f, 0.68f));
+            m.Lathe(7, body, wingTip, 0.02f,
+                new(0.02f, -0.34f), new(0.16f, -0.18f), new(0.20f, 0.02f), new(0.16f, 0.18f), new(0.11f, 0.27f), new(0f, 0.34f));
+            m.at = Matrix4x4.identity;
+            // Diamond bat tail membrane (uropatagium)
+            m.Quad(new(-0.22f, 0.01f, -0.10f), new(-0.46f, 0.01f, 0f), new(-0.22f, 0.01f, 0.10f), new(-0.26f, 0.02f, 0f), body, wingTip, 0f, -0.06f);
+            for (int s = -1; s <= 1; s += 2)
             {
-                float wing = bat ? 0.87f : 0.53f;
-                m.Quad(new(0.31f, 0, 0), new(0.16f, 0.25f, s * 0.91f), new(-wing, 0.17f, s * 0.86f), new(-0.29f, 0, 0), body, body, 0, -0.32f);
-                m.Quad(new(0.16f, 0.25f, s * 0.91f), new(-0.29f, 0.15f, s * 1.71f), new(-0.56f, 0.17f, s * 1.83f), new(-wing, 0.17f, s * 0.86f),
-                       body, body, -0.32f, -0.77f);
+                // Sharp pointed bat ears
+                m.Quad(new(0.16f, 0.09f, s * 0.05f), new(0.24f, 0.10f, s * 0.06f),
+                       new(0.21f, 0.25f, s * 0.12f), new(0.14f, 0.21f, s * 0.11f), body, body, 0f);
+                // 4-panel arched scalloped bat wings: shoulder -> arched carpal + notch -> finger spur -> outer notch -> swept wingtip
+                Vector3 p0L = new( 0.22f, 0.03f, s * 0.10f), p0T = new(-0.30f, 0.00f, s * 0.10f);
+                Vector3 p1L = new( 0.42f, 0.16f, s * 0.54f), p1T = new(-0.08f, 0.08f, s * 0.48f);
+                Vector3 p2L = new( 0.38f, 0.22f, s * 0.92f), p2T = new(-0.44f, 0.12f, s * 0.84f);
+                Vector3 p3L = new( 0.14f, 0.18f, s * 1.28f), p3T = new(-0.22f, 0.12f, s * 1.20f);
+                Vector3 p4L = new(-0.34f, 0.10f, s * 1.66f), p4T = new(-0.42f, 0.09f, s * 1.60f);
+                m.Quad(p0L, p1L, p1T, p0T, body,    body,    0f,     -0.26f);
+                m.Quad(p1L, p2L, p2T, p1T, body,    wingTip, -0.26f, -0.52f);
+                m.Quad(p2L, p3L, p3T, p2T, wingTip, wingTip, -0.52f, -0.78f);
+                m.Quad(p3L, p4L, p4T, p3T, wingTip, wingTip, -0.78f, -0.98f);
+            }
+        }
+        else
+        {
+            // Streamlined hawk/gull torso (+X forward), tapered head/beak, fanned tail and 3-joint articulated wings.
+            m.Move(0, 0, 0, -90);
+            m.at *= Matrix4x4.Scale(new(0.72f, 1f, 0.62f));
+            m.Lathe(7, body, wingTip, 0.06f, new(0.04f, -0.46f), new(0.22f, -0.14f), new(0.25f, 0.14f), new(0.15f, 0.36f), new(0f, 0.54f));
+            m.at = Matrix4x4.identity;
+            // Fanned hawk/gull tail feathers trailing smoothly behind (-X)
+            m.Quad(new(-0.34f, 0.02f, -0.07f), new(-0.82f, 0.06f, -0.26f), new(-0.86f, 0.06f, 0f), new(-0.34f, 0.02f, 0f), body, wingTip, 0, -0.12f);
+            m.Quad(new(-0.34f, 0.02f, 0f), new(-0.86f, 0.06f, 0f), new(-0.82f, 0.06f, 0.26f), new(-0.34f, 0.02f, 0.07f), body, wingTip, 0, -0.12f);
+            const float sweep = 0.48f;
+            for (int s = -1; s <= 1; s += 2)
+            {
+                // Inner shoulder -> mid carpal -> swept primary wingtip (3 smooth flex stages: 0 -> 0.24 -> 0.58 -> 0.94)
+                Vector3 r0 = new(0.28f, 0.02f, s * 0.10f), t0 = new(-0.26f, 0.01f, s * 0.10f);
+                Vector3 r1 = new(0.20f, 0.14f, s * 0.72f), t1 = new(-0.32f, 0.10f, s * 0.68f);
+                Vector3 r2 = new(-0.04f, 0.16f, s * 1.38f), t2 = new(-sweep, 0.12f, s * 1.30f);
+                Vector3 r3 = new(-0.36f, 0.12f, s * 1.92f), t3 = new(-sweep - 0.16f, 0.10f, s * 1.78f);
+                m.Quad(r0, r1, t1, t0, body, wingTip, 0f, -0.24f);
+                m.Quad(r1, r2, t2, t1, body, wingTip, -0.24f, -0.58f);
+                m.Quad(r2, r3, t3, t2, wingTip, wingTip, -0.58f, -0.94f);
             }
         }
         Mesh animal = Finish(sweet ? "Butterfly" : bat ? "Bat" : "Glider");
-        for (int i = 0; i < (bat ? 5 : 3); i++)
-            Actor(animal.name, animal, (sweet ? 0.71f : bat ? 1.05f : 0.91f) - 0.076f * i);
+        for (int i = 0; i < (bat ? 5 : sweet ? 4 : 3); i++)
+            Actor(animal.name, animal, (sweet ? 0.80f : bat ? 0.80f : 0.92f) - 0.055f * i);
     }
 
     private void Fly()
     {
         bool sweet = world == World.Sugar;
+        float speed = sweet ? 0.54f : world == World.Hollow ? 0.42f : 0.34f;
         for (int i = 0; i < actors.Count; i++)
         {
-            float t = clock * (sweet ? 0.77f : world == World.Hollow ? 0.64f : 0.38f) - 0.23f * i;
-            float x = (i == 1 ? 1 : -1) * (sweet ? 10.8f : 14.7f) + 5.78f * Mathf.Sin(t);
-            float y = (sweet ? 6.7f : 11.42f) + 1.38f * Mathf.Sin(t * 1.52f + i * 2.1f) + 0.63f * i;
-            float z = (sweet ? -4 : 16) + 7.1f * Mathf.Cos(t) + i * 2.42f;
-            if (world == World.Hollow)
+            float t = clock * speed - 1.15f * i;
+            Vector3 Pos(float u)
             {
-                x = 11.27f + 6.23f * Mathf.Cos(t + 1.14f);
-                y = 16.9f + 1.28f * Mathf.Sin(t * 1.72f) + i * 0.77f;
+                float x = (i % 2 == 1 ? 1 : -1) * (sweet ? 11.4f : 13.6f) + 6.4f * Mathf.Sin(u);
+                float y = (sweet ? 8.2f : 11.4f) + 1.15f * Mathf.Sin(u * 1.5f + i * 2.1f) + 0.75f * i;
+                float z = (sweet ? -4f : 15f) + 9.5f * Mathf.Cos(u) + i * 2.4f;
+                if (world == World.Hollow)
+                {
+                    // Five graceful nocturnal Gothic bats soaring on staggered organic orbits across the Full Moon & upper sky!
+                    float dir = (i % 2 == 0) ? 1f : -1f;
+                    float ang = u * (0.78f + 0.08f * (i % 3)) + i * 1.38f;
+                    x = dir * (2.6f + 1.15f * i) + (9.6f - 0.6f * i) * Mathf.Sin(ang);
+                    y = 10.6f + 0.85f * i + 1.15f * Mathf.Sin(ang * 1.45f + i * 1.7f);
+                    z = 8.0f + 9.5f * Mathf.Cos(ang);
+                }
+                return new Vector3(x * 0.82f, y * 0.87f, (z - 9f) * 0.28f);
             }
-            actors[i].SetLocalPositionAndRotation(new(x*0.82f, y*0.87f, (z-9)*0.22f), Quaternion.Euler(22 + 12 * Mathf.Sin(t * 2), t * Mathf.Rad2Deg, 8 * Mathf.Cos(t)));
+
+            // Orient the bird's +X forward axis directly along its true flight velocity and bank smoothly into turns.
+            Vector3 p = Pos(t);
+            Vector3 vNow = Pos(t + 0.04f) - Pos(t - 0.04f);
+            Vector3 vNext = Pos(t + 0.12f) - Pos(t + 0.04f);
+            float planar = Mathf.Max(0.001f, Mathf.Sqrt(vNow.x * vNow.x + vNow.z * vNow.z));
+            float yaw = Mathf.Atan2(-vNow.z, vNow.x) * Mathf.Rad2Deg;
+            float nextYaw = Mathf.Atan2(-vNext.z, vNext.x) * Mathf.Rad2Deg;
+            float pitch = Mathf.Clamp(Mathf.Atan2(vNow.y, planar) * Mathf.Rad2Deg * 0.75f, -18f, 18f);
+            float bank = Mathf.Clamp(Mathf.DeltaAngle(yaw, nextYaw) * 2.4f, -24f, 24f);
+            actors[i].SetLocalPositionAndRotation(p, Quaternion.Euler(bank, yaw, pitch));
         }
     }
 

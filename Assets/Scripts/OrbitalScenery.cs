@@ -1,11 +1,31 @@
 using UnityEngine;
 using static ThemeFx;
 
-/// <summary>Event Horizon's fractured orbital works. All parts bake into the existing route batches.</summary>
+/// <summary>
+/// Theme (4) Event Horizon — Tight, Focused, Color-Unified Planetary Collapse Roadside World:
+///   - Sculpted volcanic terrain: stratified crags, fractured craters, floating torn earth slabs, levitating boulders
+///   - Two complementary tree silhouettes: gravity-bent crimson-leaved mountain trees AND sharp gnarled Dry Pointed Volcanic Trees
+///   - Two cohesive time/gravity artifacts ONLY (no tower clocks, no sundials, no senseless stone arches):
+///       1) Obsidian &amp; Lunar-Silver Crystal Hourglass Monuments (upright &amp; gravity-tilted crater variant)
+///       2) Hero Landmark: 3-Axis Counter-Rotating Celestial Chronometer Gyroscope hovering cleanly above a wide low
+///          shattered crater base with generous bay clearance (ZERO intersection with neighboring props!)
+/// </summary>
 internal readonly struct OrbitalScenery
 {
-    private const int Ink = 0x111831, Hull = 0x43527c, Silver = 0xa6c1e1, Rust = 0xf46a36;
-    private const int Ice = 0x67efff, Core = 0xbffbff, Cobalt = 0x2279b5, Lava = 0xff8234;
+    private static readonly Color Obsidian    = RGB(0x191722);
+    private static readonly Color Slate       = RGB(0x363242);
+    private static readonly Color BarkDark    = RGB(0x1a131c);
+    private static readonly Color BarkMid     = RGB(0x3f242c);
+    private static readonly Color BarkTip     = RGB(0x612f36);
+    private static readonly Color LeafDeep    = RGB(0x6c242c);
+    private static readonly Color LeafWarm    = RGB(0x9a3a40);
+    private static readonly Color PewterDark  = RGB(0x525a6c);
+    private static readonly Color PewterLight = RGB(0xa8bacb);
+    private static readonly Color SilverEdge  = RGB(0xd2e2ee);
+    private static readonly Color CyanDeep    = RGB(0x2088ae);
+    private static readonly Color CyanBright  = RGB(0x4ce4ff);
+    private static readonly Color CyanCore    = RGB(0xe6fcff);
+
     private readonly PropMesh m;
     private readonly Matrix4x4 root;
 
@@ -15,322 +35,365 @@ internal readonly struct OrbitalScenery
         root = frame;
     }
 
-    private void Truss(Vector3 a, Vector3 b, float r, int c, float glow = 0)
+    private float BaseY => root.m13;
+    private float ScaleY => root.lossyScale.y;
+    private static Vector2 V(float x, float y) => new Vector2(x, y);
+    private static float H(float n) => Mathf.Repeat(Mathf.Sin(n * 12.9898f) * 43758.547f, 1f);
+
+    private void Levitate(int first, float height, float phase, float lift = 0.22f) =>
+        m.AnimateFrom(first, BaseY - 12f, 1f, phase, 0.022f, lift * 1.25f, 0f);
+
+    private void StrainSway(int first, float height, float phase, float sway = 0.10f) =>
+        m.AnimateFrom(first, BaseY + 0.15f * ScaleY, height * ScaleY, phase, sway, 0.04f, 0f);
+
+    private void Put(string name, Vector3 p, Vector3 euler, float scale, float brightness = 1f)
     {
-        m.at = root;
-        m.Tube(5, r, r, RGB(c), RGB(c), glow, a, b);
+        Mesh mesh = BlackHoleKit.Get(name);
+        if (mesh == null) return;
+        m.at = root * Matrix4x4.TRS(p, Quaternion.Euler(euler), Vector3.one * scale);
+        m.Imported(mesh, brightness);
     }
 
-    private void Lens(Vector3 p, float r, int c)
+    private void Put(string name, Vector3 p, Vector3 euler, Vector3 scale, float brightness = 1f)
     {
-        m.at = root * Matrix4x4.TRS(p, Quaternion.Euler(90, 0, 0), Vector3.one * r);
-        m.Lathe(9, RGB(Hull), RGB(Ink), 0, new(1.43f, 0), new(1.24f, -0.3f), new(1, -0.32f));
-        m.Lathe(9, RGB(c), RGB(Core), 0.88f, new(1, -0.33f), new(0.62f, -0.49f), new(0, -0.53f));
+        Mesh mesh = BlackHoleKit.Get(name);
+        if (mesh == null) return;
+        m.at = root * Matrix4x4.TRS(p, Quaternion.Euler(euler), scale);
+        m.Imported(mesh, brightness);
     }
 
-    // Each segment has a recessed rail, chamfered armour and a dark cut end.
-    private void Arc(Vector3 center, Vector3 tilt, float r, float width, float degrees, float span, int count, int rail)
-    {
-        m.at = root * Matrix4x4.TRS(center, Quaternion.Euler(tilt), Vector3.one);
-        PropMesh mesh = m;
-        Color steel = RGB(Hull), light = RGB(Silver), joint = RGB(Ink);
-        for (int j = 0; j < count; j++)
-        {
-            float a = (degrees + span * (j + 0.026f) / count) * Mathf.Deg2Rad, b = (degrees + span * (j + 0.974f) / count) * Mathf.Deg2Rad;
-            Vector3 V(float t, float f, float z) => new(Mathf.Cos(t) * (r + f * width), Mathf.Sin(t) * (r + f * width), z * width);
-            void Ring(float f, float z, float u, float w, Color c, float glow = 0)
-            {
-                mesh.Quad(V(a, f, z), V(b, f, z), V(b, u, w), V(a, u, w), c, c, glow);
-            }
-            Ring(-0.5f, 0.36f, -0.5f, -0.34f, steel);
-            Ring(-0.5f, -0.34f, -0.4f, -0.48f, light, 0.12f);
-            Ring(-0.4f, -0.48f, -0.22f, -0.48f, RGB(rail), 0.97f);
-            Ring(-0.22f, -0.48f, -0.14f, -0.57f, joint);
-            Ring(-0.14f, -0.57f, 0.37f, -0.57f, j % 5 == 2 ? RGB(Rust) : j % 3 == 0 ? light : steel, 0.19f);
-            Ring(0.37f, -0.57f, 0.5f, -0.32f, light);
-            Ring(0.5f, -0.32f, 0.5f, 0.36f, joint);
-            Ring(0.5f, 0.36f, -0.5f, 0.36f, steel);
-            for (int s = 0; s < 2; s++)
-            {
-                float t = s == 0 ? a : b;
-                m.Quad(V(t, -0.5f, 0.36f), V(t, -0.5f, -0.34f), V(t, 0.5f, -0.32f), V(t, 0.5f, 0.36f), joint, joint, 0);
-            }
-        }
-    }
-
-    // Uneven rock rings are triangulated independently to keep the facets distinct.
-    private void Shard(Vector3 p, Vector3 radii, float seed, bool hot = false)
-    {
-        m.at = root * Matrix4x4.TRS(p, Quaternion.Euler(11 * Mathf.Cos(seed), seed * 31, 17 * Mathf.Sin(seed)), radii);
-        Vector3 V(int j, int k)
-        {
-            float a = (j % 7) * Mathf.PI * 2 / 7 + k * 0.27f;
-            float r = (1 + 0.19f * Mathf.Cos(a * 3 + seed)) * (k == 1 ? 1 : k == 0 ? 0.71f : 0.64f);
-            return new(r * Mathf.Cos(a), 0.72f * (k - 1) + 0.16f * Mathf.Sin(2 * a + seed), r * Mathf.Sin(a));
-        }
-        for (int i = 0; i < 7; i++)
-        {
-            Color c = RGB(i % 3 == 1 ? 0x784159 : 0x49334c), edge = RGB(hot ? 0xdd6a43 : 0x81617a);
-            for (int j = 0; j < 2; j++)
-            {
-                var a = V(i, j);
-                var b = V(i + 1, j);
-                var u = V(i + 1, j + 1);
-                var v = V(i, j + 1);
-                m.Quad(a, b, u, u, c * 0.76f, c, 0.06f);
-                m.Quad(a, u, v, v, c, j == 1 ? edge : c, 0.16f);
-                if (hot && (i + j) % 3 == 0)
-                {
-                    Vector3 d = Vector3.Scale(a + u, new(0.017f, 0, 0.017f));
-                    m.Quad(a + d, u + d, Vector3.Lerp(u, v, 0.058f) + d, Vector3.Lerp(a, v, 0.092f) + d, RGB(Lava), RGB(0xffba48), 0.92f);
-                }
-            }
-            m.Quad(V(i, 2), V(i + 1, 2), Vector3.up, Vector3.up, c, edge, 0.11f);
-            m.Quad(V(i + 1, 0), V(i, 0), Vector3.down, Vector3.down, c, c, 0);
-        }
-    }
-
-    private void Footing(float radius)
-    {
-        m.at = root;
-        m.Lathe(8, RGB(Ink), RGB(Hull), 0, new(radius, -0.12f), new(radius, 0.19f), new(radius * 0.83f, 0.43f), new(0, 0.43f));
-        for (int s = -1; s <= 1; s += 2)
-            Truss(new(s * radius * 0.39f, 0.24f, -radius * 0.88f), new(s * radius * 0.64f, 0.24f, -radius * 0.77f), 0.046f, Ice, 0.78f);
-    }
-
-    private void SolarWing(Vector3 center, float tilt, float scale)
-    {
-        m.at = root * Matrix4x4.TRS(center, Quaternion.Euler(-25, 18, tilt), Vector3.one * scale);
-        for (int j = 0; j < 4; j++)
-        {
-            float y = 0.44f * j;
-            float w = 1.2f - Mathf.Abs(j - 1.5f) * 0.21f;
-            for (int s = -1; s <= 1; s += 2)
-            {
-                Vector3 P(float x, float h) => new(s * x * w, y + h, 0);
-                m.Quad(P(0.055f, 0), P(0.98f, 0), P(0.98f, 0.409f), P(0.055f, 0.409f), RGB(0x183171), RGB(0x367dd0), 0.37f);
-                m.Quad(P(0, 0), P(1, 0), P(1, 0.041f), P(0, 0.041f), RGB(Silver), RGB(Silver), 0.45f);
-                m.Quad(P(0.94f, 0), P(1, 0), P(1, 0.42f), P(0.94f, 0.42f), RGB(Ice), RGB(Ice), 0.66f);
-                m.Quad(P(0.49f, 0), P(0.51f, 0), P(0.51f, 0.42f), P(0.49f, 0.42f), RGB(Cobalt), RGB(Cobalt), 0.43f);
-            }
-        }
-        m.Tube(5, 0.072f, 0.05f, RGB(Hull), RGB(Silver), 0.17f, new(0, -0.23f, 0), new(0, 1.81f, 0));
-    }
-
-    private void Skiff()
-    {
-        // Off-axis survey hull, from the drive bell to the long prow.
-        Footing(1.68f);
-        var frame = root * Matrix4x4.TRS(new(0, 1.41f, 0), Quaternion.Euler(16, -25, -8), Vector3.one);
-        m.at = frame;
-        Vector3 Point(int i, float z, float w, float h)
-        {
-            float a = i * Mathf.PI / 3;
-            return new(w * Mathf.Cos(a), h * Mathf.Sin(a), z);
-        }
-        for (int i = 0; i < 6; i++)
-        {
-            Color c = RGB(i == 1 ? Silver : i == 4 ? Ink : 0x627a9b);
-            m.Quad(Point(i, 1.63f, 0.58f, 0.52f), Point(i + 1, 1.63f, 0.58f, 0.52f), Point(i + 1, -0.6f, 0.76f, 0.68f),
-                   Point(i, -0.6f, 0.76f, 0.68f), c * 0.67f, c, 0.14f);
-            m.Quad(Point(i, -0.6f, 0.76f, 0.68f), Point(i + 1, -0.6f, 0.76f, 0.68f), Point(i + 1, -2.34f, 0.14f, 0.13f),
-                   Point(i, -2.34f, 0.14f, 0.13f), c, RGB(Silver), 0.24f);
-        }
-        for (int s = -1; s <= 1; s += 2)
-        {
-            m.at = frame;
-            m.Quad(new(s * 0.43f, 0, -1.57f), new(s * 1.97f, 0.19f, 0.86f), new(s * 1.91f, 0.22f, 1.39f), new(s * 0.46f, 0, 1.01f), RGB(Silver),
-                   RGB(Hull), 0.22f);
-            m.Quad(new(s * 0.44f, 0.039f, -1.57f), new(s * 1.97f, 0.23f, 0.86f), new(s * 1.91f, 0.25f, 1.14f), new(s * 0.44f, 0.06f, -1.31f),
-                   RGB(Rust), RGB(Lava), 0.32f);
-            m.Quad(new(s * 0.28f, 0.09f, 1.11f), new(s * 0.97f, 1.68f, 1.63f), new(s * 0.9f, 1.69f, 1.92f), new(s * 0.31f, 0, 1.71f), RGB(Hull),
-                   RGB(Rust), 0.22f);
-            m.at = frame * Matrix4x4.TRS(new(s * 1.29f, 0.08f, 0.36f), Quaternion.Euler(90, 0, 0), Vector3.one);
-            m.Lathe(8, RGB(Ink), RGB(Hull), 0.16f, new(0.23f, -1.09f), new(0.35f, -0.67f), new(0.35f, 0.78f), new(0.26f, 1.33f));
-            m.Lathe(8, RGB(Ice), RGB(Core), 1, new(0.27f, -1.12f), new(0, -1.12f));
-            Truss(new(s * 1.32f, 0.31f, 0.06f), new(s * 0.87f, 1.32f, 0.08f), 0.13f, Silver);
-        }
-        m.at = frame * Matrix4x4.TRS(new(0, 0.46f, -0.64f), Quaternion.Euler(17, 0, 0), new(0.43f, 0.39f, 0.93f));
-        m.Ball(1, RGB(0x0d1946), RGB(0x55deff), 0.51f, 8);
-    }
+    private void Boulder(int variant, Vector3 p, Vector3 euler, Vector3 scale, float brightness = 1f) =>
+        Put("boulder" + (Mathf.Abs(variant) % 3), p, euler, scale, brightness);
 
     public void Cluster(int kind, float phase)
     {
-        int first = m.VertexCount;
+        float yaw = (H(phase * 1.37f) - 0.5f) * 24f;
         switch (kind)
         {
         case 0:
-            Footing(1.5f);
-            Arc(new(0, 1.94f, 0), new(-18, 7, 0), 1.69f, 0.54f, 148, 182, 9, Ice);
-            Arc(new(0, 1.94f, 0), new(-18, 7, 0), 1.69f, 0.54f, 365, 79, 4, Ice);
-            Truss(new(0.89f, 0.22f, 0), new(1.6f, 1.29f, 0), 0.13f, Rust);
-            Truss(new(1.44f, 1.15f, 0.22f), new(1.63f, 2.25f, 0), 0.093f, Hull);
-            Shard(new(0.01f, 1.93f, 0), new(0.62f, 0.8f, 0.67f), phase, true);
+            // 0: Signature Obsidian & Lunar-Silver Crystal Hourglass Monument (alternates upright & subtly gravity-tilted!)
+            HourglassMonument(yaw, phase, tilted: ((int)Mathf.Abs(phase) % 2) == 1);
             break;
+
         case 1:
-            Footing(1.23f);
-            Truss(new(0, 0.32f, 0), new(0.26f, 1.63f, 0), 0.19f, Silver);
-            Lens(new(0.25f, 1.71f, -0.21f), 0.37f, Lava);
-            SolarWing(new(0.21f, 1.72f, 0), -54, 1.08f);
-            SolarWing(new(0.21f, 1.72f, 0), 116, 0.92f);
-            break;
-        case 2:
-            Shard(new(0, 0.18f, 0), new(1.74f, 1.08f, 1.64f), phase, true);
-            first = m.VertexCount;
-            for (int i = 0; i < 4; i++)
-            {
-                float r = 0.69f - i * 0.14f;
-                Shard(new(0.71f * Mathf.Sin(i * 2.8f), 1.93f + i * 0.78f, 0.27f * i), new(r, r * 1.23f, r), phase + i, i % 2 == 0);
-            }
-            m.AnimateFrom(first, 0.98f, 0.44f, phase, 0.15f, 0.28f, 0.31f);
-            return;
-        case 3:
-            Skiff();
-            break;
-        case 4:
-            Footing(1.8f);
-            for (int s = -1; s <= 1; s += 2)
-            {
-                Vector3 a = new(0.93f * s, 0.31f, 0), b = new(s * 1.67f, 1.67f, 0.21f), c = new(s * 1.19f, 3.06f, 0);
-                Truss(a, b, 0.27f, Hull);
-                Truss(b, c, 0.19f, Silver);
-                Lens(c, 0.24f, Ice);
-                Truss(a, c, 0.071f, Cobalt, 0.36f);
-            }
-            Arc(new(0, 2.23f, 0), new(57, -12, 29), 1.21f, 0.14f, -36, 296, 14, Ice);
-            Shard(new(0, 2.23f, 0), new(0.77f, 0.93f, 0.78f), phase, true);
-            break;
-        case 5:
-            Footing(1.28f);
-            Truss(new(-0.68f, 0.34f, 0), new(0.18f, 1.56f, 0.21f), 0.23f, Hull);
-            Truss(new(0.66f, 0.34f, 0), new(0.18f, 1.56f, 0.21f), 0.17f, Rust);
-            // Off-axis telescope: tapered barrel, gold baffle, glass and three retaining arms.
-            m.at = root * Matrix4x4.TRS(new(0.18f, 2.11f, 0), Quaternion.Euler(-58, 24, 0), Vector3.one);
-            m.Lathe(8, RGB(Ink), RGB(Silver), 0.11f, new(0, -1.02f), new(0.48f, -1.02f), new(0.64f, -0.81f), new(0.75f, 0.79f),
-                    new(1.09f, 1.18f));
-            m.Lathe(8, RGB(Rust), RGB(Lava), 0.41f, new(1.12f, 1.13f), new(1.12f, 1.36f), new(0.88f, 1.38f));
-            m.Lathe(8, RGB(Ink), RGB(Cobalt), 0.27f, new(0.89f, 1.38f), new(0.74f, 1.15f), new(0, 1.22f));
-            m.Lathe(8, RGB(Ice), RGB(Core), 0.83f, new(0.36f, 1.23f), new(0, 1.32f));
-            for (int j = 0; j < 3; j++)
-            {
-                float a = j * 2.094f;
-                m.Tube(4, 0.064f, 0.052f, RGB(Silver), RGB(Silver), 0.19f, new(0.74f * Mathf.Cos(a), -0.61f, 0.74f * Mathf.Sin(a)),
-                       new(Mathf.Cos(a), 1.11f, Mathf.Sin(a)));
-            }
-            break;
-        case 6:
-            Shard(new(0, 0.15f, 0), new(1.94f, 0.68f, 1.49f), phase);
-            Arc(new(-0.14f, 0.45f, 0), new(29, 18, -8), 1.78f, 0.62f, 22, 128, 7, Ice);
-            Arc(new(-0.14f, 0.45f, 0), new(29, 18, -8), 1.18f, 0.24f, 26, 144, 8, Cobalt);
-            Truss(new(-1.44f, 0.21f, -0.38f), new(-1.71f, 1.54f, 0), 0.096f, Silver);
-            Shard(new(1.23f, 0.22f, -0.62f), new(0.76f, 0.93f, 0.65f), phase + 1, true);
-            break;
-        case 7:
-            Shard(new(0, 0.09f, 0), new(1.73f, 0.79f, 1.21f), phase);
-            for (int j = -1; j <= 1; j++)
-            {
-                float h = j == 0 ? 3.68f : 1.91f - 0.54f * j;
-                m.at = root * Matrix4x4.TRS(new(j * 0.82f, 0.26f, j * 0.43f), Quaternion.Euler(0, 0, -17 * j - 8), Vector3.one);
-                m.Lathe(5, RGB(0x241d3e), RGB(0x6f4963), 0.18f, new(0.49f, 0), new(0.66f, h * 0.36f), new(0.38f, h * 0.67f),
-                        new(0.46f, h * 0.71f), new(0, h));
-                m.Lathe(5, RGB(Lava), RGB(0xffc568), 0.82f, new(0.42f, h * 0.65f), new(0.42f, h * 0.69f));
-                m.Lathe(5, RGB(Rust), RGB(Lava), 0.63f, new(0.68f, h * 0.34f), new(0.68f, h * 0.37f));
-            }
+        {
+            // 1: Uprooted Gravity-Bent Crimson-Leaved Mountain Grove + floating torn earth slab
+            Put("crater0", new Vector3(0.75f, 0f, 0.28f), new Vector3(0f, yaw, 0f), 0.96f);
+            int t = m.VertexCount;
+            Put("tree0", new Vector3(-1.05f, -0.02f, -0.32f), new Vector3(6f, yaw * 0.4f, -5f), 0.92f);
+            StrainSway(t, 3.6f, phase + 0.6f, 0.11f);
+            int f = m.VertexCount;
+            Put("slab0", new Vector3(1.00f, 2.25f, 0.46f), new Vector3(14f, yaw + 24f, -8f), new Vector3(0.70f, 0.68f, 0.70f));
+            Put("tree1", new Vector3(1.02f, 2.45f, 0.48f), new Vector3(18f, yaw + 18f, -8f), 0.64f);
+            Levitate(f, 4.2f, phase + 1.4f, 0.22f);
             break;
         }
-        m.AnimateFrom(first, 0.47f, 3.7f, phase, 0, 0, 0.46f);
+
+        case 2:
+        {
+            // 2: Stratified Volcanic Canyon Crag shedding 3 sculpted zero-G volcanic boulders
+            Put("crag0", new Vector3(-0.18f, -0.04f, -0.10f), new Vector3(4f, yaw, -3f), 0.92f);
+            Boulder(0, new Vector3(0.92f, 0.32f, -0.40f), new Vector3(12f, yaw + 34f, -10f), new Vector3(0.64f, 0.48f, 0.60f));
+            int f = m.VertexCount;
+            Boulder(1, new Vector3(-0.08f, 3.85f, 0.42f), new Vector3(22f, phase * 41f, 16f), new Vector3(0.50f, 0.42f, 0.46f), 1.04f);
+            Boulder(2, new Vector3(0.68f, 4.45f, 0.78f), new Vector3(-18f, phase * 19f, 28f), new Vector3(0.34f, 0.30f, 0.32f), 1.06f);
+            Levitate(f, 5.0f, phase + 2.5f, 0.22f);
+            break;
+        }
+
+        case 3:
+        {
+            // 3: Dramatic Tall Gnarled Dry Pointed Volcanic Tree standing clearly in front of a craggy ridge!
+            Put("crag1", new Vector3(0.95f, -0.04f, 0.62f), new Vector3(4f, yaw - 18f, 4f), 0.78f);
+            Boulder(2, new Vector3(-1.05f, 0.20f, -0.62f), new Vector3(10f, yaw + 22f, -8f), new Vector3(0.50f, 0.36f, 0.48f));
+            int t = m.VertexCount;
+            DryPointedTree(new Vector3(-0.48f, -0.04f, -0.38f), yaw * 0.4f, 1.02f);
+            StrainSway(t, 4.0f, phase + 3.1f, 0.09f);
+            int f = m.VertexCount;
+            Boulder(0, new Vector3(0.75f, 3.70f, 0.66f), new Vector3(24f, phase * 31f, -18f), new Vector3(0.38f, 0.32f, 0.36f), 1.05f);
+            Boulder(1, new Vector3(-0.18f, 4.40f, 0.96f), new Vector3(-16f, 48f, 22f), new Vector3(0.28f, 0.24f, 0.26f), 1.07f);
+            Levitate(f, 4.8f, phase + 3.4f, 0.22f);
+            break;
+        }
+
+        case 4:
+        {
+            // 4: Twin Stratified Volcanic Spires featuring BOTH tree types clearly separated (crimson-leaved + dry pointed!)
+            Put("crag0", new Vector3(-0.20f, -0.05f, 0.25f), new Vector3(6f, yaw * 0.6f, -4f), 0.90f);
+            Put("crag1", new Vector3(1.05f, -0.05f, -0.18f), new Vector3(5f, yaw - 28f, 6f), 0.72f);
+            int t1 = m.VertexCount;
+            Put("tree1", new Vector3(-1.12f, 0.02f, -0.35f), new Vector3(10f, 16f, -8f), 0.80f);
+            StrainSway(t1, 2.6f, phase + 4.1f, 0.09f);
+            int t2 = m.VertexCount;
+            DryPointedTree(new Vector3(0.55f, 0.00f, -0.78f), yaw * 0.3f - 14f, 0.74f);
+            StrainSway(t2, 3.0f, phase + 4.6f, 0.08f);
+            int f = m.VertexCount;
+            Boulder(1, new Vector3(-0.12f, 4.25f, 0.85f), new Vector3(26f, 32f, 18f), new Vector3(0.34f, 0.30f, 0.32f), 1.05f);
+            Levitate(f, 4.6f, phase + 4.3f, 0.22f);
+            break;
+        }
+
+        case 5:
+        {
+            // 5: Shattered Volcanic Crater Rim & Rising Zero-G Boulder Cluster (gives signature Hourglasses generous breathing room!)
+            Put("crater0", new Vector3(0.10f, 0f, 0.12f), new Vector3(0f, yaw, 0f), 1.08f);
+            Boulder(0, new Vector3(-1.02f, 0.26f, -0.45f), new Vector3(14f, yaw + 18f, -12f), new Vector3(0.58f, 0.44f, 0.56f));
+            Boulder(2, new Vector3( 0.98f, 0.22f, -0.30f), new Vector3(-8f, yaw - 32f, 10f), new Vector3(0.52f, 0.40f, 0.50f));
+            int f = m.VertexCount;
+            Boulder(1, new Vector3(-0.14f, 2.55f, 0.24f), new Vector3(20f, phase * 37f, -16f), new Vector3(0.56f, 0.46f, 0.52f), 1.04f);
+            Boulder(0, new Vector3( 0.52f, 3.65f, 0.58f), new Vector3(-18f, phase * 29f, 22f), new Vector3(0.40f, 0.34f, 0.38f), 1.06f);
+            Boulder(2, new Vector3(-0.42f, 4.40f, 0.82f), new Vector3(26f, 52f, -14f), new Vector3(0.28f, 0.24f, 0.28f), 1.08f);
+            Levitate(f, 4.8f, phase + 5.2f, 0.24f);
+            break;
+        }
+
+        case 6:
+        {
+            // 6: Massive Torn Volcanic Earth Slab peeling off its crater carrying a sharp Dry Pointed Tree!
+            Put("crater0", new Vector3(0f, 0f, -0.05f), new Vector3(0f, yaw, 0f), 1.12f);
+            int f = m.VertexCount;
+            Put("slab0", new Vector3(0.04f, 2.15f, 0.18f), new Vector3(16f, yaw * 0.5f, -9f), new Vector3(0.92f, 0.84f, 0.94f));
+            DryPointedTree(new Vector3(-0.18f, 2.34f, 0.14f), yaw * 0.5f, 0.68f);
+            Boulder(2, new Vector3(0.68f, 2.88f, 0.42f), new Vector3(18f, 34f, -24f), new Vector3(0.38f, 0.32f, 0.36f), 1.04f);
+            Levitate(f, 4.5f, phase + 6.3f, 0.22f);
+            break;
+        }
+
+        default:
+        {
+            // 7: Leaning Dry Pointed Tree Sentinel standing cleanly in front of a tall volcanic ridge!
+            Put("crag0", new Vector3(0.86f, -0.05f, 0.80f), new Vector3(6f, yaw - 18f, 5f), 0.90f);
+            Boulder(1, new Vector3(0.98f, 0.24f, -0.42f), new Vector3(10f, yaw + 24f, -8f), new Vector3(0.56f, 0.40f, 0.52f));
+            int t = m.VertexCount;
+            DryPointedTree(new Vector3(-0.62f, -0.02f, -0.45f), yaw * 0.3f + 10f, 0.98f);
+            StrainSway(t, 3.8f, phase + 7.2f, 0.09f);
+            int f = m.VertexCount;
+            Boulder(0, new Vector3(0.28f, 3.80f, 0.56f), new Vector3(18f, 48f, -16f), new Vector3(0.38f, 0.32f, 0.36f), 1.05f);
+            Boulder(2, new Vector3(-0.46f, 4.40f, 0.88f), new Vector3(-22f, 28f, 18f), new Vector3(0.28f, 0.24f, 0.26f), 1.06f);
+            Levitate(f, 4.8f, phase + 7.5f, 0.22f);
+            break;
+        }
+        }
+    }
+
+    // ---------- SHARP GNARLED DRY POINTED VOLCANIC TREE (BARE POINTED LIMBS STRAINING TOWARD BLACK HOLE) ----------
+
+    private void DryPointedTree(Vector3 pos, float yaw, float scale)
+    {
+        Matrix4x4 frame = root * Matrix4x4.TRS(pos, Quaternion.Euler(0f, yaw, 0f), Vector3.one * scale);
+        m.at = frame;
+
+        // Sharp tapering gnarled dark-bark trunk leaning dramatically forward toward +Z
+        m.Tube(6, 0.28f, 0.026f, BarkDark, BarkMid, 0f,
+            new(0f, -0.18f, 0f),
+            new(0.12f, 0.80f, 0.22f),
+            new(-0.14f, 1.78f, 0.68f),
+            new(0.08f, 2.74f, 1.32f),
+            new(-0.04f, 3.62f, 2.02f));
+
+        // 5 exposed sprawling roots gripping the volcanic earth
+        for (int r = 0; r < 5; r++)
+        {
+            float a = r * Mathf.PI * 2f / 5f + 0.35f;
+            m.at = frame;
+            m.Tube(4, 0.16f, 0.020f, BarkDark, BarkMid, 0f,
+                new(0f, 0.50f, 0.06f),
+                new(Mathf.Cos(a) * 0.52f, 0.16f, Mathf.Sin(a) * 0.52f),
+                new(Mathf.Cos(a) * 1.06f, -0.08f, Mathf.Sin(a) * 1.06f));
+        }
+
+        // Sharp forked bare pointed boughs tapering cleanly to needle tips (+ a tiny whisper of torn crimson twig tips)
+        DryBough(frame, new(-0.08f, 1.38f, 0.52f), new(-0.88f, 2.04f, 1.08f), new(-1.54f, 2.52f, 1.82f), 0.125f);
+        DryBough(frame, new( 0.06f, 1.82f, 0.72f), new( 0.90f, 2.38f, 1.24f), new( 1.58f, 2.82f, 2.02f), 0.115f);
+        DryBough(frame, new(-0.05f, 2.48f, 1.20f), new(-0.68f, 3.16f, 1.78f), new(-1.14f, 3.68f, 2.46f), 0.090f);
+        DryBough(frame, new( 0.06f, 2.68f, 1.36f), new( 0.70f, 3.28f, 1.90f), new( 1.18f, 3.78f, 2.58f), 0.082f);
+        // Pointed upper spire fork crowning the dead trunk
+        m.at = frame;
+        m.Tube(4, 0.068f, 0.010f, BarkMid, BarkTip, 0f,
+            new(0.02f, 3.05f, 1.56f), new(-0.24f, 3.65f, 1.94f), new(-0.36f, 4.12f, 2.28f));
+    }
+
+    private void DryBough(Matrix4x4 frame, Vector3 p0, Vector3 p1, Vector3 p2, float r0)
+    {
+        m.at = frame;
+        m.Tube(5, r0, 0.012f, BarkDark, BarkTip, 0f, p0, p1, p2);
+        Vector3 fTip = p1 + (p2 - p1) * 0.72f + new Vector3(Mathf.Sign(p2.x) * 0.48f, 0.54f, 0.44f);
+        m.Tube(4, r0 * 0.56f, 0.010f, BarkMid, BarkTip, 0f, p1, fTip);
+        Vector3 twig = p2 + new Vector3(0f, 0.06f, 0.22f);
+        m.at = frame * Matrix4x4.TRS(twig, Quaternion.Euler(26f, 0f, Mathf.Sign(p2.x) * -14f), Vector3.one);
+        m.Lathe(5, LeafDeep, LeafWarm, 0f, V(0f, -0.14f), V(0.11f, 0f), V(0f, 0.20f));
+    }
+
+    // ---------- SIGNATURE MONUMENT: OBSIDIAN & LUNAR-SILVER CRYSTAL HOURGLASS (UPRIGHT & GRAVITY-TILTED) ----------
+
+    private void HourglassMonument(float yaw, float phase, bool tilted)
+    {
+        Quaternion tiltRot = tilted ? Quaternion.Euler(14f, yaw * 0.5f, -11f) : Quaternion.Euler(0f, yaw * 0.5f, 0f);
+        Vector3 baseOffset = tilted ? new Vector3(-0.08f, 0.18f, 0.05f) : Vector3.zero;
+        Matrix4x4 frame = root * Matrix4x4.TRS(baseOffset, tiltRot, Vector3.one * (tilted ? 0.92f : 1.0f));
+        m.at = frame;
+
+        // Stepped obsidian-slate plinth with brushed-silver trim & hairline cyan glow ring
+        m.Lathe(8, Obsidian, Slate, 0f, V(0.84f, 0f), V(0.78f, 0.22f), V(0.64f, 0.34f), V(0.58f, 0.42f), V(0f, 0.44f));
+        m.Lathe(8, PewterDark, PewterLight, 0.20f, V(0.66f, 0.33f), V(0.68f, 0.38f), V(0.60f, 0.42f));
+        m.Lathe(8, CyanDeep, CyanBright, 0.78f, V(0.81f, 0.14f), V(0.83f, 0.17f), V(0.80f, 0.19f));
+
+        // 4 sleek curved brushed-pewter astronomical ribs
+        for (int i = 0; i < 4; i++)
+        {
+            float a = i * Mathf.PI * 0.5f + 0.4f;
+            float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+            m.at = frame;
+            m.Tube(5, 0.042f, 0.038f, PewterDark, PewterLight, 0.20f,
+                new(ca * 0.54f, 0.42f, sa * 0.54f),
+                new(ca * 0.66f, 0.84f, sa * 0.66f),
+                new(ca * 0.50f, 1.28f, sa * 0.50f),
+                new(ca * 0.66f, 1.74f, sa * 0.66f),
+                new(ca * 0.54f, 2.16f, sa * 0.54f));
+        }
+
+        // Refined deep-cyan & pale-ice pinched hourglass crystal (matches Theme 4's glowing lanterns 1:1)
+        m.at = frame;
+        m.Lathe(12, CyanDeep, CyanBright, 0.68f, V(0.38f, 0.44f), V(0.35f, 0.82f), V(0.13f, 1.12f));
+        m.Lathe(12, CyanBright, CyanCore, 0.92f, V(0.13f, 1.12f), V(0.05f, 1.28f), V(0.13f, 1.44f));
+        m.Lathe(12, CyanBright, CyanDeep, 0.68f, V(0.13f, 1.44f), V(0.35f, 1.74f), V(0.37f, 2.10f));
+        m.Lathe(12, PewterDark, SilverEdge, 0.26f, V(0.12f, 1.25f), V(0.16f, 1.28f), V(0.12f, 1.31f));
+        m.Lathe(8, Obsidian, PewterDark, 0.12f, V(0.60f, 2.08f), V(0.58f, 2.20f), V(0.44f, 2.22f));
+
+        // Clean hovering fractured dark-obsidian crown lifting gently off the top
+        int f = m.VertexCount;
+        m.at = frame * Matrix4x4.TRS(new Vector3(0.04f, tilted ? 2.68f : 2.54f, 0.08f), Quaternion.Euler(8f, phase * 18f, -6f), Vector3.one);
+        m.Lathe(8, Obsidian, Slate, 0.08f, V(0.68f, 0f), V(0.58f, 0.18f), V(0.28f, 0.28f), V(0f, 0.32f));
+        m.Lathe(8, PewterDark, PewterLight, 0.22f, V(0.70f, 0.02f), V(0.71f, 0.06f));
+        if (tilted)
+        {
+            Boulder(1, new Vector3(0.95f, 2.25f, 0.35f), new Vector3(22f, phase * 35f, -14f), new Vector3(0.32f, 0.26f, 0.30f), 1.05f);
+        }
+        Levitate(f, 3.6f, phase, 0.22f);
     }
 
     public void Rift(int seed)
     {
-        Shard(new(0, 0.39f, 0), new(1.49f, 1.44f, 3.36f), seed);
-        Shard(new(-0.14f, 0.17f, 2.64f), new(1.26f, 1.07f, 1.35f), seed + 1, seed % 3 == 1);
+        Put(Mathf.Abs(seed) % 2 == 0 ? "crag0" : "crag1",
+            new Vector3(0f, -0.08f, 0f), new Vector3(5f, seed * 23f, -4f), new Vector3(1.12f, 1.05f, 1.32f));
+        int mod = Mathf.Abs(seed) % 4;
+        if (mod == 0)
+        {
+            int t = m.VertexCount;
+            Put("tree0", new Vector3(-0.38f, -0.02f, 1.85f), new Vector3(8f, seed * 17f, -4f), 0.96f);
+            StrainSway(t, 3.6f, seed, 0.10f);
+        }
+        else if (mod == 2)
+        {
+            int t = m.VertexCount;
+            DryPointedTree(new Vector3(-0.32f, -0.02f, 1.75f), seed * 19f, 0.92f);
+            StrainSway(t, 3.8f, seed, 0.09f);
+        }
+        else
+        {
+            Boulder(seed, new Vector3(-0.24f, 0.32f, 2.05f), new Vector3(12f, seed * 31f, -8f), new Vector3(0.92f, 0.72f, 0.96f));
+        }
+        if (Mathf.Abs(seed) % 2 == 0)
+        {
+            int f = m.VertexCount;
+            Boulder(seed + 1, new Vector3(0.22f, 4.38f, 0.72f), new Vector3(22f, seed * 43f, 18f), new Vector3(0.46f, 0.38f, 0.44f), 1.05f);
+            Levitate(f, 4.6f, seed, 0.22f);
+        }
     }
 
     public void Shore(int kind)
     {
-        if (kind % 2 == 0)
-        {
-            Shard(new(0, 0.21f, 0), new(0.52f, 0.68f, 0.8f), kind, kind == 0);
-            Shard(new(0.09f, 0.11f, -0.92f), new(0.28f, 0.32f, 0.36f), kind + 1);
-        }
-        else
-        {
-            Arc(new(0, 0.07f, 0), new(0, 64, 0), 0.97f, 0.24f, 0, 180, 7, kind == 1 ? Ice : Lava);
-            Truss(new(0, 0.07f, -1), new(0, 0.07f, 1), 0.17f, Hull);
-        }
+        Boulder(kind, new Vector3(0f, 0.12f, 0f), new Vector3(8f, kind * 37f, -6f), new Vector3(0.46f, 0.30f, 0.56f));
+        Boulder(kind + 1, new Vector3(0.14f, 0.08f, -0.74f), new Vector3(-10f, kind * 29f, 12f), new Vector3(0.28f, 0.20f, 0.30f));
     }
 
     public void Shelf(int variant)
     {
-        Shard(new(0, 0.38f, 0), new(2.06f, 1.51f, 2.77f), variant * 7.71f);
-        if (variant == 0)
+        Put(variant % 2 == 0 ? "crag0" : "crag1",
+            new Vector3(0f, -0.18f, 0f), new Vector3(6f, variant * 29f, -4f), new Vector3(1.55f, 1.38f + variant * 0.18f, 1.65f));
+        if (variant == 1)
         {
-            Arc(new(0, 0.21f, 0), new(-21, -52, -4), 3.14f, 0.84f, 6, 103, 7, Cobalt);
-            Truss(new(0, 0.76f, 0), new(0, 3.11f, -1.04f), 0.18f, Hull);
-            Shard(new(1.23f, 0.2f, 1.52f), new(1.41f, 1.58f, 1.76f), 0.64f);
-        }
-        else if (variant == 1)
-        {
-            Shard(new(0.27f, 1.92f, 0), new(1.42f, 2.36f, 1.87f), 5.17f, true);
-            Shard(new(-0.83f, 3.6f, 0.93f), new(0.62f, 1.2f, 0.88f), 9.43f);
+            int f = m.VertexCount;
+            Put("slab0", new Vector3(0.25f, 5.65f, 0.75f), new Vector3(16f, 32f, -12f), new Vector3(1.18f, 1.12f, 1.20f), 1.04f);
+            Boulder(2, new Vector3(-0.92f, 6.75f, 1.25f), new Vector3(-18f, 72f, 22f), new Vector3(0.54f, 0.46f, 0.56f), 1.08f);
+            Levitate(f, 6.8f, variant * 3.1f, 0.26f);
         }
         else
         {
-            Truss(new(0, 0.63f, 0), new(0, 2.63f, 0), 0.23f, Silver);
-            SolarWing(new(0, 2.67f, 0), -43, 1.32f);
-            SolarWing(new(0, 2.67f, 0), 137, 1.1f);
+            Boulder(variant, new Vector3(1.25f, 0.32f, 1.38f), new Vector3(14f, variant * 41f, -10f), new Vector3(1.12f, 0.88f, 1.24f));
         }
     }
 
     public static void Horizon(PropMesh m)
     {
-        for (int s = -1; s <= 1; s += 2)
-        {
-            var station = new OrbitalScenery(m, Matrix4x4.TRS(new(s * 18.3f, 0, 26 + 4 * s), Quaternion.Euler(0, 16 * s, 0), Vector3.one));
-            station.Shard(new(0, 0, 0), new(7.13f, 4.12f, 5.7f), s * 6.78f);
-            if (s > 0)
-            {
-                station.Arc(new(0, 0.37f, 0), new(-18, -21, 0), 8.56f, 1.47f, 4, 115, 12, Ice);
-                station.Arc(new(0, 0.37f, 0), new(-18, -21, 0), 7.18f, 0.44f, 9, 116, 10, Cobalt);
-                station.Truss(new(-2, 0, 0), new(-2.69f, 7.96f, -2.87f), 0.62f, Hull);
-                station.Shard(new(6.5f, 1, 2), new(4.4f, 3.71f, 4.6f), 1.3f);
-            }
-            else
-            {
-                station.Truss(new(-2, 0, 0), new(1.5f, 7.8f, 0), 0.72f, Hull);
-                station.Truss(new(2, 0, 0), new(1.5f, 7.8f, 0), 0.38f, Silver);
-                station.SolarWing(new(1.5f, 7.8f, 0), -53, 3.61f);
-                station.SolarWing(new(1.5f, 7.8f, 0), 127, 3.12f);
-                station.Lens(new(1.5f, 7.81f, -0.61f), 0.89f, Ice);
-            }
-            for (int j = 0; j < 4; j++)
-                station.Shard(new(s * (2.1f + j * 3.6f), 2.51f + j * 0.69f, 4.7f + j * 2), new(3.72f, 4.47f + Mathf.Sin(j) * 3.1f, 4.8f), j + s,
-                              j % 3 == 0);
-        }
+        // Keep Theme (4)'s grounded red/blue mountains, road-welded Black Hole, swirling rocks, and corner clocks unobstructed!
     }
 
+    // Landmark Base: Wide, LOW shattered crater & perimeter boulder ring (height < 1.1m — ZERO clipping with the spinning Gyroscope!)
     public void Dock()
     {
-        Footing(2.45f);
-        Arc(new(0, 2.8f, 0), new(0, 0, 0), 2.46f, 0.53f, 125, 164, 10, Ice);
-        Arc(new(0, 2.8f, 0), new(0, 0, 0), 2.46f, 0.53f, -41, 117, 7, Lava);
-        for (int s = -1; s <= 1; s += 2)
+        Put("crater0", new Vector3(0f, -0.04f, 0f), Vector3.zero, 1.95f);
+        Boulder(0, new Vector3(-2.35f, 0.26f,  0.45f), new Vector3( 8f,  22f, -10f), new Vector3(0.76f, 0.46f, 0.68f));
+        Boulder(1, new Vector3( 2.40f, 0.24f,  0.50f), new Vector3(-6f, -26f,  12f), new Vector3(0.72f, 0.44f, 0.66f));
+        Boulder(2, new Vector3( 1.75f, 0.20f, -1.45f), new Vector3(12f,  42f,  -8f), new Vector3(0.56f, 0.38f, 0.54f));
+        Boulder(0, new Vector3(-1.85f, 0.22f, -1.30f), new Vector3(-10f,-34f,  10f), new Vector3(0.58f, 0.36f, 0.56f));
+    }
+
+    // Sleek Hero Landmark Centerpiece (pivoted cleanly at y = 3.90, max radius 2.18 -> bottom >= 1.72m, ZERO clipping!):
+    //   1) Rotor()       — Outer Obsidian & Brushed Lunar-Silver Chronometer Bezel with 12 radial ticks
+    //   2) RotorGimbal() — Middle Brushed Lunar-Silver Celestial Meridian Ring + compass pins (fast counter-rotation)
+    //   3) RotorCore()   — Inner Glowing Electric-Cyan Accretion Gyroscope Ring + Miniature Black Hole Core (brisk 3D spin)
+    public void Rotor()
+    {
+        m.at = root * Matrix4x4.Rotate(Quaternion.Euler(90f, 0f, 0f));
+        m.Lathe(32, Obsidian, Slate, 0f, V(1.66f, -0.12f), V(1.94f, -0.12f), V(1.94f, 0.12f), V(1.66f, 0.12f), V(1.66f, -0.12f));
+        m.Lathe(32, PewterDark, SilverEdge, 0.30f, V(1.90f, -0.13f), V(2.00f, 0f), V(1.90f, 0.13f));
+        m.Lathe(32, PewterDark, SilverEdge, 0.28f, V(1.64f, -0.13f), V(1.58f, 0f), V(1.64f, 0.13f));
+
+        m.at = root;
+        for (int h = 0; h < 12; h++)
         {
-            Truss(new(s * 1.37f, 0.28f, 0), new(s * 2.4f, 1.97f, 0), 0.21f, Silver);
-            Lens(new(s * 2.42f, 2.76f, -0.29f), 0.27f, Ice);
+            float a = h * Mathf.PI * 2f / 12f;
+            float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+            float len = h % 3 == 0 ? 0.30f : 0.16f;
+            m.Tube(4, 0.034f, 0.026f, PewterDark, SilverEdge, 0.32f,
+                new(ca * (1.62f - len), sa * (1.62f - len), 0f),
+                new(ca * 1.62f, sa * 1.62f, 0f));
+            if (h % 3 == 0)
+            {
+                m.Tube(4, 0.048f, 0.016f, PewterDark, SilverEdge, 0.34f,
+                    new(ca * 1.94f, sa * 1.94f, 0f),
+                    new(ca * 2.18f, sa * 2.18f, 0f));
+            }
         }
     }
 
-    public void Rotor()
+    public void RotorGimbal()
     {
-        Arc(Vector3.zero, Vector3.zero, 1.75f, 0.29f, 5, 196, 10, Ice);
-        Arc(Vector3.zero, Vector3.zero, 1.75f, 0.29f, 222, 129, 6, Ice);
-        Shard(Vector3.zero, new(0.83f, 1.08f, 0.82f), 2.24f, true);
-        for (int i = 0; i < 3; i++)
+        m.at = root * Matrix4x4.Rotate(Quaternion.Euler(90f, 0f, 0f));
+        m.Lathe(32, PewterDark, SilverEdge, 0.38f, V(1.34f, -0.046f), V(1.42f, 0f), V(1.34f, 0.046f), V(1.26f, 0f), V(1.34f, -0.046f));
+        m.at = root;
+        for (int i = 0; i < 4; i++)
         {
-            float a = i * 2.094f;
-            Shard(new(1.27f * Mathf.Cos(a), 1.27f * Mathf.Sin(a), 0), new(0.19f, 0.27f, 0.21f), i);
+            float a = i * Mathf.PI * 0.5f;
+            float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+            m.Tube(4, 0.038f, 0.018f, PewterDark, SilverEdge, 0.38f,
+                new(ca * 1.12f, sa * 1.12f, 0f),
+                new(ca * 1.54f, sa * 1.54f, 0f));
         }
+    }
+
+    public void RotorCore()
+    {
+        m.at = root * Matrix4x4.Rotate(Quaternion.Euler(90f, 0f, 0f));
+        m.Lathe(32, CyanDeep, CyanBright, 0.85f, V(1.04f, -0.034f), V(1.10f, 0f), V(1.04f, 0.034f), V(0.98f, 0f), V(1.04f, -0.034f));
+
+        m.at = root;
+        Color voidBlack = new Color32(2, 3, 8, 255);
+        m.Ball(0.48f, voidBlack, voidBlack, 0f, 16);
+        m.at = root * Matrix4x4.Rotate(Quaternion.Euler(86f, 0f, 12f));
+        m.Lathe(28, CyanBright, CyanCore, 1.0f, V(0.54f, -0.016f), V(0.60f, 0f), V(0.54f, 0.016f), V(0.51f, 0f), V(0.54f, -0.016f));
+        m.at = root * Matrix4x4.Rotate(Quaternion.Euler(24f, 10f, -18f));
+        m.Lathe(28, CyanDeep, CyanCore, 0.96f, V(0.56f, -0.020f), V(0.96f, 0f), V(0.56f, 0.020f));
     }
 }

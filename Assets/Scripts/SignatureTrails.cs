@@ -146,53 +146,67 @@ public partial class PlayerTrail
 
     private void Glacier()
     {
-        Haze(0.58f, 0x052d96, 0.55f);
+        Haze(0.56f, 0x124fa8, 0.36f);
         for (int side = -1; side <= 1; side += 2)
         {
             Vector4 edge = side * new Vector4(0.27f, 0.45f, 0.13f, 0.04f);
-            Ray(edge, 0.073f, 0x0031ac, 0x0572ff, 1.23f, side, 0.014f);
-            Ray(edge * 0.92f, 0.033f, 0x359aff, 0xdcffff, 1.19f, side, 0.014f);
-            Ray(side * new Vector4(0.32f, 0.64f, 0.24f, 0.01f), 0.022f,
-                0x0052dd, 0x81d6ff, 0.82f, side * 1.7f, 0.012f);
+            Ray(edge, 0.068f, 0x0a56c4, 0x3ec8ff, 1.18f, side, 0.018f);
+            Ray(edge * 0.92f, 0.032f, 0x5ed6ff, 0xf0ffff, 1.16f, side, 0.018f);
+            Ray(side * new Vector4(0.32f, 0.62f, 0.22f, 0.01f), 0.022f,
+                0x1982e8, 0xa8f2ff, 0.84f, side * 1.7f, 0.014f);
         }
+        Glints(0xdcfaff, 0.72f, 2.3f);
     }
 
     private void Sundown()
     {
-        Haze(0.57f, 0xff5b16, 0.3f);
-        Ray(new(-0.34f, -0.55f, 0.04f, -0.04f), 0.048f, 0xff6a11, 0xffefad, 1.14f, 0, 0.046f, 11f);
-        Ray(new(0.33f, 0.14f, 0.39f, 0.02f), 0.052f, 0xff861a, 0xffefad, 1.04f, 1.6f, 0.05f, 11f);
-        Ray(new(0.07f, -0.36f, 0.32f, 0), 0.032f, 0xff9421, 0xffcf6f, 0.91f, 0.6f, 0.089f, 10f);
-        Ray(new(0.3f, 0.67f, 0.02f, -0.11f), 0.022f, 0xff4211, 0xffad4e, 0.93f, 1.3f, 0.054f, 11f);
-        Ray(new(-0.24f, -0.14f, -0.43f, 0), 0.02f, 0xff5411, 0xffc456, 0.83f, 0.4f, 0.057f, 9f);
-        Glints(0xffcf6f, 0.65f, 3.7f);
+        // Blazing Pirate Treasure-Gold, Warm Lantern-Amber & Sunset Sea-Breeze Wake with golden doubloon sparkles!
+        Haze(0.58f, 0xd84e12, 0.32f);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Vector4 wake = side * new Vector4(0.32f, 0.52f, 0.14f, 0.03f);
+            Ray(wake, 0.056f, 0xe86214, 0xffd564, 1.16f, side * 1.1f, 0.040f, 10.5f, 1.08f);
+            Ray(wake * 0.86f, 0.026f, 0xff9824, 0xfff5c2, 1.14f, side * 1.1f, 0.040f, 10.5f, 1.08f);
+            Ray(side * new Vector4(0.24f, 0.18f, -0.34f, -0.02f), 0.022f,
+                0xd43a16, 0xffb848, 0.86f, side * 0.6f, 0.056f, 8.8f, 0.92f);
+        }
+        Ray(new(0f, -0.08f, 0.10f, 0f), 0.036f, 0xff8c1a, 0xfff2ad, 0.80f, 0.4f, 0.052f, 10f, 1.12f);
+        Glints(0xffe07a, 0.68f, 3.2f);
     }
 
     private void LightOrbit()
     {
-        float slip = 0.12f * Sin(phase * 0.78f);
-        Vector4 arc = new(0.16f, 0.91f, -0.12f + slip, -0.14f);
-        Ray(-arc, 0.047f, 0x136eff, 0x5dfaff, 1.13f, 0);
-        Ray(arc, 0.047f, 0x741bff, 0xec87ff, 1.14f, PI);
-        Ray(-arc * 0.71f, 0.018f, 0x208dff, 0x9adcff, 0.82f, 0.5f, 0.06f, 7f);
-        Ray(arc * 0.71f, 0.018f, 0xa239ff, 0xfaafff, 0.88f, 3.64f, 0.06f, 7f);
-        Ray(new(-0.28f, 0.42f + slip, -0.32f, 0.21f), 0.021f,
-            0x592aff, 0x849cff, 0.61f, 1.6f, 0.19f, 9f, 0.67f);
+        // Sleek Event-Horizon Gravitational Lensing Wake: bold sweeping cyan-blue accretion arcs and razor-sharp
+        // photon-ring highlights pinching gracefully into a singularity tail, with a subtle warm amber core thread & stardust glints.
+        Haze(0.56f, 0x0a3868, 0.36f);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Vector4 arc = side * new Vector4(0.30f, 0.56f, 0.14f, 0.02f);
+            Ray(arc, 0.062f, 0x0958b5, 0x46dcff, 1.15f, side * 1.1f, 0.026f, 9f, 1.05f);
+            Ray(arc * 0.86f, 0.028f, 0x4cd6ff, 0xf2feff, 1.12f, side * 1.1f, 0.026f, 9f, 1.05f);
+            Ray(side * new Vector4(0.24f, 0.18f, -0.26f, -0.02f), 0.022f,
+                0x1b78d4, 0x9ceeff, 0.78f, side * 0.6f, 0.044f, 7.5f, 0.85f);
+        }
+        // Subtle warm supernova-amber core filament echoing the amber diamonds & volcanic rock highlights
+        Ray(new(0f, -0.07f, 0.10f, 0f), 0.032f, 0xb8521c, 0xffd074, 0.54f, 0.2f, 0.036f, 8.5f, 1.12f);
+        Glints(0xd8faff, 0.72f, 2.8f);
     }
 
     private void Aurora()
     {
-        Haze(0.42f, 0x4fcd51, 0.23f);
-        for (int strand = 0; strand < 3; strand++)
+        // Theme (5) Alien Sanctuary — 100% Pure Electric Alien Emerald-Green, Neon Lime & Luminous Mint Plasma Wake (ZERO purple!)
+        Haze(0.56f, 0x0b4a34, 0.36f);
+        for (int side = -1; side <= 1; side += 2)
         {
-            float angle = strand * (2f * PI / 3f);
-            Vector4 sweep = new(0.3f * Sin(angle), 0, 0, 0);
-            int halo = strand == 0 ? 0xb0ff17 : strand == 1 ? 0x05ddbc : 0x2cda40;
-            int core = strand == 0 ? 0xf1ff89 : strand == 1 ? 0x6afff0 : 0x9ffc42;
-            Ray(sweep, 0.05f, halo, core, 0.91f, angle, 0.34f, 10.2f, 0.79f);
-            Ray(sweep * 0.68f, 0.02f, halo, core, 0.45f, angle + 0.33f, 0.36f, 10.2f, 0.79f);
+            Vector4 arc = side * new Vector4(0.30f, 0.54f, 0.14f, 0.02f);
+            Ray(arc, 0.058f, 0x16e878, 0x86ffaa, 1.14f, side * 1.0f, 0.032f, 9.5f, 1.02f);
+            Ray(arc * 0.85f, 0.026f, 0x38ffaa, 0xeafff4, 1.10f, side * 1.0f, 0.032f, 9.5f, 1.02f);
+            Ray(side * new Vector4(0.22f, 0.14f, -0.26f, -0.03f), 0.022f,
+                0x6cff68, 0x4ef5b8, 0.68f, side * 0.5f, 0.052f, 8.2f, 0.88f);
         }
-        Glints(0xc5ff6c, 0.4f, 1.65f);
+        // Central luminous alien emerald-mint core filament
+        Ray(new(0f, -0.06f, 0.09f, 0f), 0.030f, 0x26e88a, 0xdcffec, 0.68f, 0.3f, 0.042f, 10.5f, 1.10f);
+        Glints(0xb8ffd6, 0.72f, 2.7f);
     }
 
     private void TideLines()
@@ -211,40 +225,49 @@ public partial class PlayerTrail
 
     private void Sirocco()
     {
-        // Short travelling amber reflections race along the red slipstream.
+        // Swirling golden desert sand & sunlit wind wake (warm ochre & sun-gold, no blood-red lines).
+        Haze(0.54f, 0xc87422, 0.24f);
         for (int j = -2; j <= 2; j++)
         {
             float x = 0.175f * j;
             Vector4 gust = new(x, x * 1.32f + 0.2f, x * 0.48f - 0.21f, -0.06f);
-            bool ember = j % 2 == 0;
-            Ray(gust, ember ? 0.056f : 0.046f, ember ? 0x970c16 : 0xe6420e,
-                ember ? 0xc81f09 : 0xfffaca, 1.36f, j * 1.81f, 0.042f, 8f, 1.36f);
+            bool deep = j % 2 == 0;
+            Ray(gust, deep ? 0.054f : 0.044f, deep ? 0xb55e18 : 0xe38b29,
+                deep ? 0xf5b856 : 0xfff3c4, 1.25f, j * 1.81f, 0.042f, 8f, 1.36f);
         }
-        Ray(new(-0.26f, -0.1f, 0.16f, -0.23f), 0.027f, 0xff8407, 0xfff2a3, 1.34f, 2.1f, 0.08f, 7f);
-        Glints(0xffed9a, 0.85f, 3.8f);
+        Ray(new(-0.26f, -0.1f, 0.16f, -0.23f), 0.027f, 0xffad38, 0xfff4bd, 1.25f, 2.1f, 0.08f, 7f);
+        Glints(0xffe89e, 0.85f, 3.4f);
     }
 
     private void RoseSilk()
     {
-        Haze(0.55f, 0xe51761, 0.34f);
+        // Dreamy Pookie Pastel-Pink & Silky Pearl-White Ribbon Trail (ZERO crimson/red!)
+        Haze(0.56f, 0xff7ec8, 0.30f);
         float fold = 0.11f * Cos(phase * 0.81f);
         for (int side = -1; side <= 1; side += 2)
         {
             Vector4 silk = side * new Vector4(0.32f, 0.31f + fold, -0.94f, 0.16f);
-            Ray(silk, 0.079f, 0xc6045a, 0xe70458, 1.4f, side, 0.064f, 9f, 0.84f);
-            Ray(silk * 0.83f, 0.036f, 0xff4783, 0xfff8d9, 1.27f, side, 0.064f, 9f, 0.84f);
-            Ray(side * new Vector4(0.25f, 0.77f, -0.28f + fold, 0.27f), 0.029f,
-                0xcb1988, 0xfff5fd, 1.06f, side * 1.7f, 0.038f);
+            Ray(silk, 0.078f, 0xff5eb4, 0xffb8e0, 1.28f, side, 0.064f, 9f, 0.84f);
+            Ray(silk * 0.84f, 0.040f, 0xff9cd4, 0xffffff, 1.38f, side, 0.064f, 9f, 0.84f);
+            Ray(side * new Vector4(0.25f, 0.77f, -0.28f + fold, 0.27f), 0.032f,
+                0xff88cc, 0xffffff, 1.24f, side * 1.7f, 0.038f);
         }
+        Glints(0xffffff, 0.78f, 2.8f);
     }
 
     private void Wisp()
     {
-        Haze(0.45f, 0x26b585, 0.25f);
-        Ray(new(-0.29f, -0.53f, 0.12f, -0.04f), 0.06f, 0x008a87, 0x8effbe, 0.94f, 0, 0.11f, 17f, 0.73f);
-        Ray(new(0.28f, 0.46f, 0.14f, -0.12f), 0.052f, 0x28b475, 0xd9ff88, 0.85f, 2.6f, 0.12f, 12f, 0.85f);
-        Ray(new(0.13f, -0.35f, 0.24f, 0), 0.025f, 0x60da73, 0xe6ff9e, 0.76f, 1.7f, 0.15f, 14f, 0.61f);
-        Ray(new(-0.17f, 0.17f, 0.31f, 0), 0.034f, 0x08bfc5, 0x84ffe3, 0.71f, 0.7f, 0.105f, 20f, 1.08f);
-        Glints(0xccff83, 0.36f, 2.73f);
+        // Strict Pure Black-and-White Film Noir Phantom Smoke & Spectral Bone-White Moonlight Ribbons (ZERO green!)
+        Haze(0.56f, 0x2e2e2e, 0.34f);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            Vector4 drift = side * new Vector4(0.30f, 0.52f, 0.14f, 0.03f);
+            Ray(drift, 0.056f, 0x8e8e8e, 0xf8f8f8, 1.12f, side * 1.1f, 0.064f, 11.5f, 0.92f);
+            Ray(drift * 0.84f, 0.025f, 0xd2d2d2, 0xffffff, 1.16f, side * 1.1f, 0.064f, 11.5f, 0.92f);
+            Ray(side * new Vector4(0.22f, 0.16f, -0.34f, -0.02f), 0.022f,
+                0x6c6c6c, 0xe6e6e6, 0.78f, side * 0.7f, 0.095f, 13.0f, 0.76f);
+        }
+        Ray(new(0f, -0.08f, 0.11f, 0f), 0.034f, 0xa4a4a4, 0xffffff, 0.72f, 0.4f, 0.072f, 14.0f, 1.02f);
+        Glints(0xf6f6f6, 0.62f, 2.85f);
     }
 }

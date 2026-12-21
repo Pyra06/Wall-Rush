@@ -16,10 +16,20 @@ Shader "WallRush/Valley"
             float _Seconds, _Rolling, _DepthScale;
             struct v2f { float4 pos : SV_POSITION; half3 tint : COLOR; float3 world : TEXCOORD0; };
 
-            v2f vert(float4 v : POSITION, half4 color : COLOR)
+            v2f vert(float4 v : POSITION, half4 color : COLOR, float2 cloth : TEXCOORD0)
             {
                 v2f o;
-                v.y += saturate(-color.a) * v.x * 0.18 * sin(_Seconds * 3.4 - v.x * 1.2);
+                float wind = cloth.x;
+                if (wind > 0.001)
+                {
+                    // Calm, majestic moonlit breeze on the Citadel spire banner (slowed ~48% from earlier rapid flutter).
+                    float flex = wind * (0.35 + 0.65 * wind);
+                    float wave = _Seconds * 2.45 - wind * 3.4;
+                    float ripple = sin(wave) + 0.22 * sin(wave * 1.65);
+                    v.y += flex * 0.36 * ripple;
+                    v.z += flex * 0.28 * ripple;
+                    color.rgb *= 1.0 + flex * 0.20 * cos(wave);
+                }
                 color.a = saturate(color.a);
                 float3 world = mul(unity_ObjectToWorld, v).xyz;
                 world.y -= _Rolling * BankDrop(world.z);

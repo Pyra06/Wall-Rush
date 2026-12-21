@@ -59,9 +59,9 @@ public class ThemeManager : MonoBehaviour
 
     private void InitializeThemes()
     {
-        if (!PlayerPrefs.HasKey("ActiveTheme"))
+        if (!PlayerPrefs.HasKey("ActiveTheme") || PlayerPrefs.GetString("ActiveTheme") == "Theme (10)")
         {
-            PlayerPrefs.SetString("ActiveTheme", "Theme (1)");
+            PlayerPrefs.SetString("ActiveTheme", PlayerPrefs.GetString("ActiveTheme") == "Theme (10)" ? "Theme (4)" : "Theme (1)");
         }
 
         foreach (Theme theme in themes)
@@ -165,6 +165,13 @@ public class ThemeManager : MonoBehaviour
     }
 
     private Vector2? gradientScene; // Floor Gradient z position and length scale as set in the scene
+    private Material defaultTrackMat, defaultGradMat, noirTrackMat, noirGradMat;
+
+    private void OnDestroy()
+    {
+        if (noirTrackMat != null) Destroy(noirTrackMat);
+        if (noirGradMat != null) Destroy(noirGradMat);
+    }
 
     private Task ApplyTheme(bool CanPlayMusic)
     {
@@ -173,8 +180,32 @@ public class ThemeManager : MonoBehaviour
         var world = ThemeFx.For(activeTheme.themeID).world;
         if (gradientRenderer)
         {
+            if (defaultGradMat == null) defaultGradMat = gradientRenderer.sharedMaterial;
             gradientRenderer.sprite = activeTheme.gradientSprite;
-            gradientRenderer.color = world == World.Alpine ? ThemeFx.RGB(0xbdbaca) : Color.white;
+            gradientRenderer.color = world == World.Alpine ? ThemeFx.RGB(0xcad8e6)
+                                   : world == World.Orbit ? ThemeFx.RGB(0x202b40)
+                                   : world == World.Bloom ? ThemeFx.RGB(0x507c76) : Color.white;
+            if (world == World.Hollow)
+            {
+                if (noirGradMat == null)
+                {
+                    Shader s = Resources.Load<Shader>("WallRushNoir");
+                    if (s != null)
+                    {
+                        noirGradMat = new Material(s) { name = "Noir floor gradient" };
+                        noirGradMat.SetFloat("_Mode", 1f);
+                        noirGradMat.SetFloat("_Contrast", 1.25f);
+                        noirGradMat.SetFloat("_Brightness", 0.78f);
+                        noirGradMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                        noirGradMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                    }
+                }
+                if (noirGradMat != null) gradientRenderer.sharedMaterial = noirGradMat;
+            }
+            else if (defaultGradMat != null)
+            {
+                gradientRenderer.sharedMaterial = defaultGradMat;
+            }
             // Theme (1): end the floor gradient at z = 8, where the side ground starts curving down;
             // past that its flat black end showed at the horizon. Other themes keep the scene size.
             Transform g = gradientRenderer.transform;
@@ -195,8 +226,33 @@ public class ThemeManager : MonoBehaviour
         }
         if (trackRenderer)
         {
+            if (defaultTrackMat == null) defaultTrackMat = trackRenderer.sharedMaterial;
+            trackRenderer.enabled = true;
             trackRenderer.sprite = activeTheme.trackSprite;
-            trackRenderer.color = world == World.Alpine ? ThemeFx.RGB(0xafa6af) : Color.white;
+            trackRenderer.color = world == World.Alpine ? ThemeFx.RGB(0xbac9d8)
+                                : world == World.Orbit ? ThemeFx.RGB(0xc8b4b8)
+                                : world == World.Bloom ? ThemeFx.RGB(0x4c746c) : Color.white;
+            if (world == World.Hollow)
+            {
+                if (noirTrackMat == null)
+                {
+                    Shader s = Resources.Load<Shader>("WallRushNoir");
+                    if (s != null)
+                    {
+                        noirTrackMat = new Material(s) { name = "Noir wet road track" };
+                        noirTrackMat.SetFloat("_Mode", 1f);
+                        noirTrackMat.SetFloat("_Contrast", 1.32f);
+                        noirTrackMat.SetFloat("_Brightness", 0.90f);
+                        noirTrackMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                        noirTrackMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                    }
+                }
+                if (noirTrackMat != null) trackRenderer.sharedMaterial = noirTrackMat;
+            }
+            else if (defaultTrackMat != null)
+            {
+                trackRenderer.sharedMaterial = defaultTrackMat;
+            }
         }
 
         // Replace the background: remove ALL existing instances, then spawn the new one.
@@ -209,7 +265,7 @@ public class ThemeManager : MonoBehaviour
             Destroy(old);
         }
 
-        // Only the citadel supplies its whole sky. Spore Valley keeps the sky layers behind its saucer.
+        // Citadel supplies its whole procedural 3D sky & mountain valley.
         if (activeTheme.backgroundObject != null && world != World.Citadel)
         {
             Instantiate(activeTheme.backgroundObject, bgHolder, false);

@@ -35,14 +35,14 @@ public sealed class ThemeFx
     private static readonly Dictionary<string, ThemeFx> Table = new()
     {
         ["Theme (1)"] = new(World.Citadel, 0x181433, 0x463f7f, 0x402463, 0x3d3658, 0xa3a0d4, 0xffd790, 0xa58dff, TrailStyle.Signature),
-        ["Theme (2)"] = new(World.Alpine, 0xd7dbe4, 0x707989, 0x9ea8b8, 0x525e72, 0xe0e6ee, 0xb8d2ed, 0x1976e5, TrailStyle.SpeedStreaks, Ambient.Snow),
-        ["Theme (3)"] = new(World.Cove, 0x542839, 0x291637, 0x53203d, 0xad5a39, 0xf8bd69, 0xff922d, 0xff9141, TrailStyle.TwinLines, Ambient.Embers, 0xff9f44),
-        ["Theme (4)"] = new(World.Orbit, 0x141932, 0x422139, 0x25446a, 0x384462, 0x5cddff, 0x47e5ff, 0x62dbff, TrailStyle.EnergyRibbon, Ambient.Spores, 0x88dfff),
-        ["Theme (5)"] = new(World.Bloom, 0x154339, 0x14665b, 0x155950, 0x316e50, 0xb6ef53, 0xc7ff42, 0xb7ff54, TrailStyle.Helix, Ambient.Spores, 0xd2ff86),
+        ["Theme (2)"] = new(World.Alpine, 0xe5eff8, 0x7b94b0, 0xb8cde0, 0x455a70, 0xeaf5ff, 0x62e5ff, 0x38bfff, TrailStyle.Signature),
+        ["Theme (3)"] = new(World.Cove, 0x542839, 0x291637, 0x53203d, 0xad5a39, 0xf8bd69, 0xff9d3a, 0xffa638, TrailStyle.Signature),
+        ["Theme (4)"] = new(World.Orbit, 0x261922, 0x5d3037, 0x0c1424, 0x2a222a, 0x3d5566, 0x8ae6f7, 0x4cd8ff, TrailStyle.Signature),
+        ["Theme (5)"] = new(World.Bloom, 0x081416, 0x122c2c, 0x0a2626, 0x0e181b, 0x36ff84, 0x52ffa0, 0x36ff84, TrailStyle.Signature),
         ["Theme (6)"] = new(World.Reef, 0x0a6278, 0x1a9da6, 0x15a4ab, 0x23778b, 0x87f4e9, 0x66f7eb, 0x58fff1, TrailStyle.Signature, Ambient.Bubbles, 0xc3ffff),
-        ["Theme (7)"] = new(World.Fossil, 0xffcc89, 0xd27d44, 0xf5b263, 0xb4603e, 0xffe7b0, 0xffaf32, 0xe84b1a, TrailStyle.SpeedStreaks, Ambient.Sand, 0xffebbf),
-        ["Theme (8)"] = new(World.Sugar, 0xffc3df, 0xef83c7, 0xffb0da, 0xe05196, 0xfff1de, 0xff8ed4, 0xe91e83, TrailStyle.EnergyRibbon, Ambient.Petals, 0xff449c),
-        ["Theme (9)"] = new(World.Hollow, 0x152423, 0x253d32, 0x29463a, 0x44524c, 0x9ebc7e, 0xffb33a, 0xc5fa74, TrailStyle.TwinLines, Ambient.Spores, 0xd0fd77)
+        ["Theme (7)"] = new(World.Fossil, 0xf2b46d, 0xc9763b, 0xf4b263, 0xa8552f, 0xe89c4a, 0xffab36, 0xd9781e, TrailStyle.Signature),
+        ["Theme (8)"] = new(World.Sugar, 0xffcbe2, 0xf28ec2, 0xffdcf0, 0xe8b27c, 0xfff6ec, 0xfff2f8, 0xff74c0, TrailStyle.Signature),
+        ["Theme (9)"] = new(World.Hollow, 0x161616, 0x363636, 0x242424, 0x2a2a2a, 0xd4d4d4, 0xffffff, 0xeaeaea, TrailStyle.Signature)
     };
 
     public static ThemeFx For(string id) => id != null && Table.TryGetValue(id, out var fx) ? fx : Table["Theme (1)"];

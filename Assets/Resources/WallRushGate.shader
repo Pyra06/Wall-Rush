@@ -10,6 +10,7 @@ Shader "WallRush/Castle Gate"
         _Tile ("Panel pair scale and offset", Vector) = (1,1,0,0)
         _Light ("Aperture tint", Color) = (0,0,0,0)
         _Contrast ("Pale road keyline", Float) = 0
+        _Champion ("New Best golden glow", Float) = 0
         [HideInInspector] _SrcBlend ("Source blend", Float) = 1
         [HideInInspector] _DstBlend ("Destination blend", Float) = 0
         [HideInInspector] _ZWrite ("Depth write", Float) = 1
@@ -30,7 +31,7 @@ Shader "WallRush/Castle Gate"
             sampler2D _MainTex;
             half4 _Color, _Light;
             float4 _Tile;
-            half _Opening, _WallStyle, _GatePulse, _Contrast;
+            half _Opening, _WallStyle, _GatePulse, _Contrast, _Champion;
             struct v2f { float4 pos : SV_POSITION; float3 local : TEXCOORD0; float x : TEXCOORD1; float lip : TEXCOORD2; };
             v2f vert(float4 v : POSITION, float2 uv : TEXCOORD0)
             {
@@ -47,18 +48,32 @@ Shader "WallRush/Castle Gate"
                 if (_Opening > 1.5)
                 {
                     // A single highlight runs around the actual polygon, not the outer panel.
-                    float a = atan2(p.y,p.x) + _Time.y * 2.55;
-                    float wave = pow(saturate(0.5 + 0.5 * cos(a)), 15.0);
+                    float a = atan2(p.y,p.x) + _Time.y * (_Champion > 0.5 ? 3.4 : 2.55);
+                    float wave = pow(saturate(0.5 + 0.5 * cos(a)), _Champion > 0.5 ? 9.0 : 15.0);
                     if (i.lip > 1.0)
                     {
-                        clip(_WallStyle - 4.5);
+                        clip(max(_WallStyle - 4.5, _Champion - 0.5));
                         half dist = i.lip - 1.0;
-                        half falloff = exp2(-6.0 * dist) * (1.0 - dist);
+                        half falloff = exp2(-5.4 * dist) * (1.0 - dist);
+                        if (_Champion > 0.5)
+                        {
+                            half pulse = 0.85 + 0.25 * sin(_Time.y * 4.5);
+                            half3 goldHalo = lerp(half3(1.0, 0.68, 0.12), half3(1.0, 0.96, 0.72), falloff);
+                            half keyC = _Contrast * 0.65 * (1 - smoothstep(0.14, 0.28, dist));
+                            return half4(lerp(goldHalo, half3(0.22, 0.11, 0.02), keyC),
+                                saturate(keyC + falloff * (0.88 * pulse + wave * 0.65 + _GatePulse * 1.15)));
+                        }
                         half3 silver = lerp(half3(0.33,0.13,1),half3(0.68,0.65,1),falloff);
                         silver = lerp(silver, lerp(_Light.rgb, 1.0, 0.42*falloff), _Light.a);
                         half key = _Contrast * (1 - smoothstep(0.14,0.28,dist));
                         return half4(lerp(silver, half3(0.02,0.008,0.045), key),
                             saturate(key + falloff * (0.76 + wave * 0.58 + _GatePulse * 1.15)));
+                    }
+                    if (_Champion > 0.5)
+                    {
+                        half3 goldRim = lerp(half3(1.0, 0.78, 0.24), half3(1.0, 0.98, 0.86), 0.35 + 0.65 * wave);
+                        goldRim = lerp(goldRim, half3(0.26, 0.13, 0.02), _Contrast * 0.55 * (1 - smoothstep(0.19, 0.34, i.lip)));
+                        return half4(goldRim + half3(0.25, 0.20, 0.08) * _GatePulse, 1);
                     }
                     half3 rim = lerp(half3(0.57,0.49,0.96), half3(1,1,1), 0.26 + 0.74 * wave);
                     if (_WallStyle > 4.5) rim = lerp(half3(0.84,0.79,1), half3(1,1,1),wave);
@@ -68,7 +83,11 @@ Shader "WallRush/Castle Gate"
                 }
                 // The physical inside faces of the aperture, sides and unit-cube debris.
                 if (abs(abs(i.local.z) - 1.0) > 0.0008)
+                {
+                    if (_Champion > 0.5)
+                        return half4(half3(0.98, 0.73, 0.18) * (0.82 + 0.24 * saturate(p.y * 0.01 + 0.5) - 0.18 * _Opening), 1);
                     return half4(_Color.rgb * (0.52 - 0.26 * _Opening), 1);
+                }
 
                 half2 edge = 1.0 - abs(p);
                 half inset = min(edge.x, edge.y);
@@ -122,6 +141,23 @@ Shader "WallRush/Castle Gate"
                     half pearl = smoothstep(0.14,0.63,color.g);
                     half glint = pow(saturate(0.5 + 0.5 * cos(_Time.y * 2.0 - i.x * 2.0 - p.y)), 12);
                     color += half3(0.17,0.19,0.29) * glint * pearl;
+                }
+                if (_Champion > 0.5)
+                {
+                    // Radiant Trophy-Gold Milestone Gate across all 9 themes: keeps the world's carved gate reliefs & symbols
+                    // while transmuting the panel into gleaming royal gold with a pulsing golden border and travelling light sweep.
+                    half luma = saturate(dot(color, half3(0.30, 0.59, 0.11)));
+                    half relief = smoothstep(0.06, 0.72, luma);
+                    half3 royalGold = lerp(half3(0.32, 0.17, 0.03), half3(1.0, 0.78, 0.22), relief);
+                    royalGold = lerp(royalGold, half3(1.0, 0.96, 0.72), smoothstep(0.60, 0.95, luma));
+                    color = lerp(color * half3(1.18, 0.95, 0.55), royalGold, 0.80);
+
+                    half pulse = 0.82 + 0.18 * sin(_Time.y * 4.2);
+                    half border = (1.0 - smoothstep(0.035, 0.095, inset)) * pulse;
+                    color = lerp(color, half3(1.0, 0.88, 0.44), border * 0.78);
+
+                    half sheen = pow(saturate(0.5 + 0.5 * cos(_Time.y * 3.1 - i.x * 1.35 - p.y * 1.55)), 9.0);
+                    color += half3(0.46, 0.36, 0.14) * sheen * (0.45 + 0.55 * relief);
                 }
                 return half4(color,1);
             }

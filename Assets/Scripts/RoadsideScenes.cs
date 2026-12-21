@@ -73,63 +73,78 @@ internal sealed partial class WorldArt
         {
         case World.Alpine:
             if (kind == 1)
-                Glow(0, 1.33f, -0.44f, 0xc7d7f4, 1.41f, 0.22f);
+                Glow(0, 1.35f, -0.44f, 0x72ebff, 1.55f, 0.28f);
+            if (kind == 2)
+                Glow(0, 2.75f, -0.35f, 0x72ebff, 1.35f, 0.26f);
             if (kind == 7)
-                Glow(0, 1.65f, -0.29f, 0xffb637, 1.27f, 0.41f);
+                Glow(0.58f, 3.55f, -0.08f, 0x72ebff, 1.25f, 0.32f);
             break;
         case World.Cove:
-            if (kind == 5)
-                Glow(0, 1.71f, -0.73f, 0xffae31, 1.66f, 0.35f);
-            if (kind == 7)
-                Glow(0.87f, 2.21f, -0.61f, 0xff8b22, 1.43f, 0.69f);
+        {
+            float outDir = anchor.m03 >= 0f ? 1f : -1f;
+            if (kind == 1)
+                Glow(-0.35f * outDir, 1.48f, -0.35f, 0xffca3a, 1.32f, 0.28f); // warm golden doubloon glint above overflowing treasure chest
+            else if (kind == 4)
+                Glow(1.06f, 2.18f, -0.86f, 0xff9b2e, 1.28f, 0.42f); // warm hanging brass lantern under harbor market eave
+            else if (kind == 7)
+                Glow(-0.30f * outDir, 1.44f, -0.35f, 0xffca3a, 1.28f, 0.28f); // warm treasure gold glint on captain's stash
             break;
+        }
         case World.Orbit:
-            if (kind is 0 or 4 or 6)
-                Glow(0, 1.92f, -0.82f, 0x3abdff, 1.93f, 0.32f);
-            if (kind == 2)
-                Glow(0, 1.63f, -0.61f, 0xff6531, 1.39f, 0.39f);
-            break;
+            break; // Matte volcanic crags & clock ruins — no artificial neon light pools pasted on rocks
         case World.Bloom:
-            Glow(0, kind == 4 ? 1.97f : 1.54f, -1.11f, kind is 3 or 5 ? 0xe66bff : 0x82ef70, 1.7f, 0.21f);
+            if (kind == 0)
+                Glow(0f, 1.92f, -0.22f, 0x36ff84, 1.10f, 0.18f); // Diagonally-Cleaved Obsidian Monolith rift glow
+            else if (kind == 3)
+                Glow(0f, 1.88f, -0.22f, 0x42ff98, 1.32f, 0.20f); // Armored Hexagonal Alien Warp Gate plasma vortex glow
+            else if (kind == 4)
+                Glow(0f, 2.35f, -0.22f, 0x36ff88, 1.22f, 0.20f); // Floating Alien Pyramid Reactor glowing plasma tiers
+            else if (kind == 5)
+                Glow(0.06f, 2.85f, -0.20f, 0x38ff8c, 0.96f, 0.15f); // Floating Sky-Rock emerald crystal core glow
+            else if (kind == 7)
+                Glow(0.56f, 1.54f, -0.28f, 0x36ff84, 0.92f, 0.16f); // Sanctuary Pair monolith rift glow
             break;
         case World.Reef:
             break; // Reef: the pearls and crystals glow themselves, no light pools
         case World.Fossil:
             if (kind == 3)
-                Glow(0, 1.57f, -1.49f, 0xffac28, 1.36f, 0.57f);
-            if (kind == 6)
-                Glow(-0.73f, 1.75f, -0.32f, 0xffb14e, 1.03f, 0.64f);
+                Glow(0, 1.52f, -0.55f, 0xffb838, 1.45f, 0.38f); // warm relic glow on SunAltar only
             break;
         case World.Sugar:
-            if (kind == 5)
-                Glow(0, 1.33f, -1.61f, 0xff9c2c, 1.65f, 0.35f);
             if (kind == 3)
-                Glow(0, 2.47f, -0.44f, 0xff7397, 1.26f, 0.33f);
+                Glow(0f, 2.52f, -0.30f, 0xff8ec8, 1.38f, 0.28f); // Peppermint Fountain floating faceted Crystal Heart glow
+            else if (kind == 4)
+                Glow(0f, 1.45f, -1.24f, 0xffd478, 1.45f, 0.30f); // Whipped-Cream Patisserie Gazebo warm arched doorway glow
+            else if (kind == 7)
+                Glow(0f, 1.38f, -1.22f, 0xffd078, 1.48f, 0.30f); // Enchanted Sugarheart Cottage warm doorway glow
             break;
         case World.Hollow:
-            if (kind == 6)
-                Glow(0, 1.94f, -0.48f, 0x5eff74, 2.17f, 0.55f);
-            if (kind == 3)
-                Glow(0, 0.94f, -1.34f, 0xff7826, 1.82f, 0.42f);
-            if (kind == 5)
-                for (int s = -1; s <= 1; s += 2)
-                    Glow(s * 1.67f, 3, -0.4f, 0xff972e, 1.45f, 0.62f);
-            if (kind == 4)
-                Glow(0, 1.67f, -1.37f, 0x98f677, 1.73f, 0.21f);
+            if (kind == 1)
+                Glow(0f, 1.62f, -1.04f, 0xeaeaf0, 1.15f, 0.26f); // eerie white lancet glow on Gothic Cathedral Belfry!
+            else if (kind == 2)
+                Glow(0f, 1.34f, -1.54f, 0xf2f2f6, 1.50f, 0.34f); // cold ghostly pure-white mist light seeping from Mausoleum Crypt!
+            else if (kind == 3)
+            {
+                float outDir = anchor.m03 >= 0f ? 1f : -1f;
+                Glow(-0.78f * outDir, 2.74f, -0.16f, 0xf8f8fa, 1.36f, 0.36f); // stark white glow right on the suspended iron Gallows Lantern!
+            }
+            else if (kind == 6)
+                Glow(0f, 1.66f, -0.20f, 0xf0f0f4, 1.35f, 0.32f); // eerie ghostly brazier glow inside the Haunted Gothic Gazebo!
             break;
         }
     }
 
     private void LightLandmark(LocalLights lights, int side, float bay)
     {
+        if (fx.world == World.Orbit) return; // Volcanic chasm landmarks stay crisp without artificial neon pools
         float x = side * 7.76f;
-        int c = fx.world switch { World.Bloom => 0xf443f7, World.Reef or World.Orbit => 0x5beffa, World.Sugar => 0xff84a9,
-                                  _ => 0xff9c37 };
+        int c = fx.world switch { World.Bloom => 0x36f2e2, World.Reef or World.Orbit => 0x5beffa, World.Sugar => 0xff84a9,
+                                  World.Hollow => 0xf2f2f4, _ => 0xff9c37 };
         lights.Add(new(x, 0, bay - 1.63f), c, 2.64f, 0.27f, true);
         if (fx.world == World.Alpine || fx.world == World.Hollow)
             lights.Add(new(x, fx.world == World.Alpine ? 1.66f : 2.73f, bay - 1.92f), c, 2.09f, 0.33f);
         else if (fx.world == World.Bloom || fx.world == World.Orbit)
-            lights.Add(new(x, fx.world == World.Bloom ? 4.28f : 2.92f, bay - 0.89f), c, 2.23f, 0.34f);
+            lights.Add(new(x, fx.world == World.Bloom ? 2.15f : 2.92f, bay - 0.89f), c, 2.23f, 0.32f);
     }
 
     private void Vignette(int kind)
@@ -185,37 +200,28 @@ internal sealed partial class WorldArt
         switch (fx.world)
         {
         case World.Alpine:
-            Boulder(0x556175, 0, 0, 0, 1.62f, h * 1.5f, 3.9f, 5);
-            Boulder(0xe4e8f2, 0, h, 0, 1.59f, h * 0.71f, 3.77f, 5, 0.28f);
-            if (seed % 2 == 0)
-                Spruce(0, 2.3f, 3.96f, seed);
+            new AlpineScenery(m, anchor).SnowBank(seed, h); // sculpted snow ridge with snow-laden evergreens & ice outcrops
             break;
         case World.Cove:
-            Boulder(0x5f3549, 0, 0, 0, 1.56f, h, 3.84f);
-            Rosette(0x219476, 0.2f, 0.86f * h, -0.41f, 1.48f, seed);
+            new PirateScenery(m, anchor).Bank(seed, seed);
             break;
         case World.Orbit:
             new OrbitalScenery(m, anchor).Rift(seed);
             break;
         case World.Bloom:
-            Boulder(0x256045, 0, 0, 0, 1.74f, h, 4.19f);
-            Rosette(0x64c352, 0, 0.84f * h, 0, 1.68f, seed);
+            new AlienScenery(m, anchor).Bank(seed, seed);
             break;
         case World.Reef:
             new ReefScenery(m, anchor).Mound(seed, h); // long rock ridge with coral growing on it
             break;
         case World.Fossil:
-            for (int j = 0; j < 4; j++)
-                Boulder(j % 2 == 0 ? 0xb45933 : 0xf3944b, 0, 0.49f * j * h, 0, 1.67f - j * 0.1f, 0.65f * h, 3.84f - j * 0.31f, 3 * j);
+            new DesertScenery(m, anchor).DuneRidge(seed, h); // sculpted wind-drifted sand dune ridge with buried ruins
             break;
         case World.Sugar:
-            for (int j = -2; j <= 2; j++)
-                Boulder(j % 2 == 0 ? 0xff739d : 0xffb497, 0, 0, j * 1.43f, 1.65f, h + 0.44f * Mathf.Cos(j * 3), 1.34f);
+            new CandyScenery(m, anchor).Bank(seed, seed);
             break;
         case World.Hollow:
-            Boulder(0x304639, 0, 0, 0, 1.69f, h, 3.81f);
-            for (int j = -2; j <= 2; j++)
-                Slab(0x424559, 0, 0, j * 1.47f, 1.36f, h * 1.67f, 1.42f, 2 * j);
+            new NoirScenery(m, anchor).Bank(seed, seed);
             break;
         }
     }
@@ -242,64 +248,19 @@ internal sealed partial class WorldArt
         switch (fx.world)
         {
         case World.Alpine:
-            Boulder(0xf1fdff, 0, 0, 0, 0.85f, 0.42f, 1.76f, 0, 0.43f);
-            if (kind == 0 || kind == 3)
-                Spruce(0, 0, 1.66f, kind);
-            else
-            {
-                for (int i = 0; i < 3; i++)
-                {
-                    At(0, 0.26f, i * 0.42f, 16 - i * 19);
-                    m.Lathe(5, RGB(0x59677d), RGB(0xc5d8ef), 0.44f, new(0.19f, 0), new(0.16f, 0.33f), new(0, i == 1 ? 1.06f : 0.63f));
-                }
-            }
+            new AlpineScenery(m, anchor).FringeDrift(kind);
             break;
         case World.Cove:
-            if (kind % 2 == 0)
-                Rosette(0x3d9274, 0, 0, 0, 0.87f, kind);
-            else
-            {
-                for (int i = -1; i <= 1; i += 2)
-                {
-                    At(0, 0, i * 1.66f);
-                    Turn(Wood, 6, 0, new(0.18f, 0), new(0.16f, 1.18f), new(0, 1.18f));
-                    Turn(0xe49864, 6, 0, new(0.19f, 0.85f), new(0.19f, 1.03f));
-                }
-                Rod(0xefad6a, 0.053f, 0.053f, new(0, 0.97f, -1.66f), new(0, 0.58f, 0), new(0, 0.97f, 1.66f));
-            }
+            new PirateScenery(m, anchor).Fringe(kind, kind);
             break;
         case World.Orbit:
             new OrbitalScenery(m, anchor).Shore(kind);
             break;
         case World.Sugar:
-            if (kind == 0 || kind == 4)
-            {
-                for (int i = 0; i < 3; i++)
-                    Slab(i == 1 ? 0xc83f68 : 0xffdc9a, 0, 0.18f * i, 0, 0.9f, 0.18f, 1.22f, 0, -4 * i);
-                At(0, 0.71f, 0);
-                Gem(0xe5325c, 0.29f, 0.32f, 0.38f);
-            }
-            else
-                for (int j = -1; j <= 1; j++)
-                    Boulder(j == 0          ? 0x45cbbf
-                            : kind % 2 == 0 ? 0xe44088
-                                            : 0xa770d9,
-                            0, 0, j * 0.58f, 0.43f, 0.79f - j * j * 0.32f, 0.47f, 0, 0.17f);
+            new CandyScenery(m, anchor).Fringe(kind, kind);
             break;
         case World.Hollow:
-            if (kind == 1 || kind == 3)
-            {
-                Pumpkin(0, 0, 0, 0.86f, kind);
-                break;
-            }
-            Boulder(0x304738, 0, 0, 0, 0.77f, 0.35f, 1.27f);
-            for (int i = 0; i < 3; i++)
-            {
-                float h = 0.43f + i * 0.18f;
-                At(0, 0.23f, i * 0.24f);
-                Turn(0xb29b79, 5, 0, new(0.083f, 0), new(0.083f, h));
-                Stud(0xffb142, 0, 0.3f + h, i * 0.24f, 0.11f, 0.16f, 1);
-            }
+            new NoirScenery(m, anchor).Fringe(kind, kind);
             break;
         case World.Reef:
             if (kind == 1 || kind == 4)
@@ -308,29 +269,10 @@ internal sealed partial class WorldArt
                 new ReefScenery(m, anchor).Tuft(kind); // soft sea grass and pebbles
             break;
         case World.Fossil:
-            if (kind % 2 == 0)
-                Rosette(0xe39639, 0, 0, 0, 1.12f, kind);
-            else
-            {
-                At(0, 0.23f, 0, 0, 0, 90);
-                Turn(Bone, 6, 0.08f, new(0.31f, -0.93f), new(0.2f, -0.71f), new(0.14f, 0.68f), new(0.33f, 0.93f), new(0, 0.95f));
-                Boulder(0xc36238, 0, 0, -0.51f, 0.56f, 0.4f, 0.48f);
-            }
+            new DesertScenery(m, anchor).FringeTuft(kind); // wind-piled sand pillow with relic urns, blocks & scrub
             break;
         case World.Bloom:
-            if (kind == 2)
-            {
-                At(0, 0, 0);
-                Turn(0x45b788, 6, 0.25f, new(0.29f, 0), new(0.12f, 0.64f));
-                GemCap(0x9674ea, 0, 0.61f, 0, 0.73f);
-            }
-            else
-            {
-                Rosette(kind % 2 == 0 ? 0x41d6aa : 0x8cd54a, 0, 0, 0, 1.11f, kind);
-                if (kind != 0)
-                    for (int i = 0; i < 3; i++)
-                        Stud(kind == 1 ? 0xff7bc0 : 0xffdc74, i * 0.25f - 0.25f, 0.42f + i * 0.19f, -0.39f, 0.12f, 0.17f, 0.73f);
-            }
+            new AlienScenery(m, anchor).Fringe(kind, kind);
             break;
         }
     }
