@@ -38,7 +38,7 @@ public class GameManager : MonoBehaviour
     private const float BehindPlayerDespawnOffset = -15f; // safety net: holders this far behind the player (past the camera) are pooled
     private const float StarDespawnOffset = -10f; // stars this far behind the player are returned to the pool
     private int continueTimes = 0;
-    private int showAdAt = 2;          // show the rewarded-interstitial every N games
+    private int showAdAt = 4;          // show the rewarded-interstitial after every 4 runs (5th run)
     private int requiredStars = 50;    // diamonds to continue a run (shown on the button by GameHud; a good run earns ~40)
     public int ContinueCost => DevTools.EffectiveCost(requiredStars);
     private int starCount = 0;         // diamonds collected this run
@@ -846,12 +846,15 @@ public class GameManager : MonoBehaviour
         // Never on the first run after the app opens: the counter keeps counting and the ad comes on a later run.
         bool firstRunThisLaunch = !playedThisLaunch;
         playedThisLaunch = true;
+        bool rewardedInterstitialEarned = false;
         if (gameCount >= showAdAt && !firstRunThisLaunch)
         {
-            bool adWatched = await adManager.ShowRewardedInterstitialAd();
-            if (adWatched)
+            rewardedInterstitialEarned = await adManager.ShowRewardedInterstitialAd();
+            if (adManager.LastRewardedInterstitialShown)
             {
-                PlayerPrefs.SetInt("GameCount", 1);
+                // Reset cadence whether the player watched in full (+10 diamonds) or skipped (0 diamonds)
+                // so skipping an ad never triggers back-to-back ads on the next turn.
+                PlayerPrefs.SetInt("GameCount", 0);
                 PlayerPrefs.Save();
             }
         }
@@ -883,6 +886,12 @@ public class GameManager : MonoBehaviour
         fever.ResetRun();
         juice.OnRunStart();
         hud.OnRunStart();
+
+        if (rewardedInterstitialEarned)
+        {
+            hud.OnDiamond();
+            hud.Callout($"+{AdManager.RewardedInterstitialDiamondBonus} DIAMONDS!", 0.95f);
+        }
     }
 
     public void CheckStopGame()

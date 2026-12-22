@@ -1,71 +1,93 @@
+using System;
+using System.Collections;
+using System.Security.Cryptography;
+using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Developer testing tools for WallRush (Diamonds, Unlocks, High Score reset, and 1-Diamond Test Mode).
-/// Strictly active ONLY in Unity Editor or Development Builds — all cheats and the hidden 5-tap Dev Panel
-/// are completely compiled out of Release builds.
+/// Developer Mode runtime gate + Editor testing helpers for WallRush.
+/// - In player builds (including Release APKs): Developer Mode starts OFF by default.
+///   Only tapping the "SETTINGS" title 7 times rapidly and entering the secret 4-digit PIN
+///   toggles Developer Mode ON / OFF (awarding 1,000 diamonds per diamond collected when ON).
+///   The PIN is verified against a salted SHA-256 hash and is never stored in plaintext.
+/// - All extra Unity Editor convenience cheats (diamonds, unlocks, 1-gem test pricing, resets)
+///   live strictly under #if UNITY_EDITOR and are completely excluded from player builds.
 /// </summary>
 public static class DevTools
 {
-    private const string OneDiamondKey = "Dev_OneDiamondMode";
+    private const string DevModeKey = "wr_dm_v1";
+    private const string PinSalt    = "WR_FF_DEV_2026::";
+    private const string PinSha256  = "9c64bc7c18665865ca7dc237f89cd1b16c748e53d3e29bcdee717d2c386d224c";
+
     public const int DevDiamondCollectReward = 1000;
 
-    /// <summary>
-    /// True when "WallRush / Dev Tools / Developer Mode in Builds" is toggled ON
-    /// (defines WALLRUSH_DEV_MODE in PlayerSettings). Completely compiled out when toggled OFF.
-    /// </summary>
-    public static bool IsBuildDevModeEnabled
+    /// <summary>Runtime Developer Mode state (OFF by default on every fresh install).</summary>
+    public static bool IsDevModeActive
     {
-        get
+        get => PlayerPrefs.GetInt(DevModeKey, 0) == 1;
+        set
         {
-#if WALLRUSH_DEV_MODE
-            return true;
-#else
-            return false;
-#endif
+            PlayerPrefs.SetInt(DevModeKey, value ? 1 : 0);
+            PlayerPrefs.Save();
         }
     }
 
     /// <summary>
-    /// Diamonds granted per collected diamond in-game: 1,000 when Developer Mode is enabled in the build, 1 normally.
-    /// This is the sole active Developer Mode behavior in non-Development release builds.
+    /// Diamonds granted per collected diamond in-game: 1,000 when Developer Mode is ON, 1 when OFF.
+    /// This is the sole active Developer Mode behavior in player builds.
     /// </summary>
-    public static int DiamondCollectReward => IsBuildDevModeEnabled ? DevDiamondCollectReward : 1;
+    public static int DiamondCollectReward => IsDevModeActive ? DevDiamondCollectReward : 1;
+
+    /// <summary>Validates the 4-digit code against the salted SHA-256 hash and toggles Developer Mode if valid.</summary>
+    public static bool TryToggleDevModeWithPin(string code)
+    {
+        if (string.IsNullOrEmpty(code) || code.Length != 4) return false;
+        if (!VerifyPinHash(code)) return false;
+
+        IsDevModeActive = !IsDevModeActive;
+        return true;
+    }
+
+    private static bool VerifyPinHash(string code)
+    {
+        byte[] bytes = Encoding.UTF8.GetBytes(PinSalt + code);
+        byte[] hash;
+        using (var sha = SHA256.Create())
+            hash = sha.ComputeHash(bytes);
+
+        var sb = new StringBuilder(64);
+        for (int i = 0; i < hash.Length; i++)
+            sb.Append(hash[i].ToString("x2"));
+
+        string actual = sb.ToString();
+        if (actual.Length != PinSha256.Length) return false;
+
+        int diff = 0;
+        for (int i = 0; i < actual.Length; i++)
+            diff |= actual[i] ^ PinSha256[i];
+        return diff == 0;
+    }
+
+#if UNITY_EDITOR
+    private const string OneDiamondKey = "Dev_OneDiamondMode";
 
     public static bool OneDiamondMode
     {
-        get
-        {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            return PlayerPrefs.GetInt(OneDiamondKey, 0) == 1;
-#else
-            return false;
-#endif
-        }
+        get => PlayerPrefs.GetInt(OneDiamondKey, 0) == 1;
         set
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
             PlayerPrefs.SetInt(OneDiamondKey, value ? 1 : 0);
             PlayerPrefs.Save();
             RefreshLiveUI();
-#endif
         }
     }
 
-    /// <summary>Returns 1 in Editor/Development builds when 1-Diamond Test Mode is enabled; always returns baseCost in Release builds.</summary>
-    public static int EffectiveCost(int baseCost)
-    {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        return baseCost > 0 && OneDiamondMode ? 1 : baseCost;
-#else
-        return baseCost;
-#endif
-    }
+    public static int EffectiveCost(int baseCost) => baseCost > 0 && OneDiamondMode ? 1 : baseCost;
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
     public static void AddDiamonds(int delta)
     {
         int next = Mathf.Max(0, PlayerPrefs.GetInt("StarCount", 0) + delta);
@@ -121,6 +143,7 @@ public static class DevTools
     public static void ResetAllProgress()
     {
         OneDiamondMode = false;
+        IsDevModeActive = false;
         PlayerPrefs.SetInt("StarCount", 0);
         PlayerPrefs.SetInt("HighScore", 0);
         PlayerPrefs.SetInt("PreviousGameBest", 0);
@@ -133,198 +156,439 @@ public static class DevTools
     {
         if (!Application.isPlaying) return;
         if (GameHud.Instance != null) GameHud.Instance.RefreshFromDevTools();
-        ShopManager shop = Object.FindAnyObjectByType<ShopManager>(FindObjectsInactive.Include);
+        ShopManager shop = UnityEngine.Object.FindAnyObjectByType<ShopManager>(FindObjectsInactive.Include);
         if (shop != null && shop.gameObject.activeInHierarchy)
             shop.RefreshFromDevTools();
-        DevToolsPanel panel = Object.FindAnyObjectByType<DevToolsPanel>(FindObjectsInactive.Include);
-        if (panel != null) panel.RefreshStatus();
     }
+#else
+    public static bool OneDiamondMode
+    {
+        get => false;
+        set { }
+    }
+
+    public static int EffectiveCost(int baseCost) => baseCost;
 #endif
 }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 /// <summary>
-/// Hidden in-game Dev Panel for Editor &amp; Development Builds: tap the "SETTINGS" title 5 times
-/// inside SettingsPopUp to open/close live testing controls on device or in Play mode.
+/// Discreet in-game Developer Mode gate active across all builds (including Splash -> GameScene flow):
+/// tap the "SETTINGS" title 7 times rapidly inside SettingsPopUp to open a 4-digit PIN keypad that
+/// toggles Developer Mode (+1,000 diamonds per diamond collected) ON or OFF.
 /// </summary>
-public sealed class DevToolsPanel : MonoBehaviour
+public sealed class DevModePinGate : MonoBehaviour
 {
-    private GameObject overlay;
-    private TextMeshProUGUI statusText;
-    private TextMeshProUGUI oneGemLabel;
-    private Image oneGemBg;
-    private int tapCount;
-    private float lastTapTime;
+    private const int   RequiredTaps      = 7;
+    private const float MaxTapGapSeconds  = 1.2f;
+    private const int   PinLength         = 4;
+
+    private static readonly Color DotEmptyColor  = new Color(0.32f, 0.37f, 0.48f, 1f);
+    private static readonly Color DotFilledColor = new Color(0.35f, 0.88f, 1.00f, 1f);
+    private static readonly Color DotErrorColor  = new Color(0.95f, 0.30f, 0.34f, 1f);
+
+    private GameObject      overlay;
+    private RectTransform   cardRect;
+    private Image[]         pinDots;
+    private GameObject      toastObj;
+    private Image           toastBg;
+    private TextMeshProUGUI toastText;
+    private CanvasGroup     toastGroup;
+
+    private string    enteredDigits = string.Empty;
+    private bool      inputLocked;
+    private int       tapCount;
+    private float     lastTapTime;
+    private Coroutine shakeRoutine;
+    private Coroutine toastRoutine;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
     {
-        var go = new GameObject("WallRushDevTools");
-        Object.DontDestroyOnLoad(go);
-        go.AddComponent<DevToolsPanel>();
+        var go = new GameObject("WallRushDevPinGate");
+        DontDestroyOnLoad(go);
+        go.AddComponent<DevModePinGate>();
+    }
+
+    private void Awake()
+    {
+        SceneManager.sceneLoaded += OnSceneLoaded;
     }
 
     private void Start()
     {
-        // Attach a clean invisible 5-tap trigger onto SettingsPopUp's "SETTINGS" title!
-        Canvas canvas = Object.FindAnyObjectByType<Canvas>(FindObjectsInactive.Include);
-        if (canvas == null) return;
-        Transform settingsTitle = canvas.transform.Find("SettingsPopUp/MainBackground/Background/SettingTitle");
-        if (settingsTitle == null) return;
+        AttachToSettingsTitle();
+    }
 
-        var trigger = settingsTitle.gameObject.AddComponent<TitleTapTrigger>();
+    private void OnDestroy()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+    }
+
+    private void Update()
+    {
+        if (overlay == null || !overlay.activeInHierarchy || inputLocked) return;
+
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            ClosePinOverlay();
+            return;
+        }
+        if (Input.GetKeyDown(KeyCode.Backspace))
+        {
+            OnBackspacePressed();
+            return;
+        }
+        for (int d = 0; d <= 9; d++)
+        {
+            if (Input.GetKeyDown(KeyCode.Alpha0 + d) || Input.GetKeyDown(KeyCode.Keypad0 + d))
+            {
+                OnDigitPressed(d.ToString());
+                return;
+            }
+        }
+    }
+
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        // Clean references from any destroyed scene canvas and re-attach when GameScene loads after Splash.
+        overlay = null;
+        cardRect = null;
+        pinDots = null;
+        toastObj = null;
+        toastBg = null;
+        toastText = null;
+        toastGroup = null;
+        tapCount = 0;
+        enteredDigits = string.Empty;
+        inputLocked = false;
+
+        AttachToSettingsTitle();
+    }
+
+    private void AttachToSettingsTitle()
+    {
+        Canvas canvas = FindGameCanvas();
+        if (canvas == null) return;
+
+        Transform settingsPopUp = canvas.transform.Find("SettingsPopUp");
+        if (settingsPopUp == null) return;
+
+        Transform titleTr = settingsPopUp.Find("MainBackground/Background/SettingTitle");
+        if (titleTr == null)
+        {
+            foreach (TMP_Text t in settingsPopUp.GetComponentsInChildren<TMP_Text>(true))
+            {
+                if (string.Equals(t.text?.Trim(), "SETTINGS", StringComparison.OrdinalIgnoreCase))
+                {
+                    titleTr = t.transform;
+                    break;
+                }
+            }
+        }
+        if (titleTr == null) return;
+
+        if (titleTr.TryGetComponent<Graphic>(out var graphic))
+            graphic.raycastTarget = true;
+
+        var trigger = titleTr.GetComponent<TitleTapTrigger>();
+        if (trigger == null) trigger = titleTr.gameObject.AddComponent<TitleTapTrigger>();
         trigger.onTap = OnSettingsTitleTapped;
+    }
+
+    private static Canvas FindGameCanvas()
+    {
+        Canvas[] canvases = FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < canvases.Length; i++)
+        {
+            if (canvases[i] != null && canvases[i].transform.Find("SettingsPopUp") != null)
+                return canvases[i];
+        }
+        return null;
     }
 
     private void OnSettingsTitleTapped()
     {
         float now = Time.unscaledTime;
-        if (now - lastTapTime > 2.2f) tapCount = 0;
+        if (now - lastTapTime > MaxTapGapSeconds)
+            tapCount = 0;
         lastTapTime = now;
         tapCount++;
-        if (tapCount >= 5)
+
+        if (tapCount >= RequiredTaps)
         {
             tapCount = 0;
-            TogglePanel();
+            OpenPinOverlay();
         }
     }
 
-    public void TogglePanel()
+    private void OpenPinOverlay()
     {
         if (overlay == null) BuildOverlay();
         if (overlay == null) return;
-        bool next = !overlay.activeSelf;
-        overlay.SetActive(next);
-        if (next)
+
+        enteredDigits = string.Empty;
+        inputLocked = false;
+        UpdatePinDots(DotFilledColor);
+        overlay.SetActive(true);
+        overlay.transform.SetAsLastSibling();
+    }
+
+    private void ClosePinOverlay()
+    {
+        enteredDigits = string.Empty;
+        inputLocked = false;
+        if (overlay != null) overlay.SetActive(false);
+    }
+
+    private void OnDigitPressed(string digit)
+    {
+        if (inputLocked || enteredDigits.Length >= PinLength) return;
+        enteredDigits += digit;
+        UpdatePinDots(DotFilledColor);
+
+        if (enteredDigits.Length == PinLength)
         {
-            overlay.transform.SetAsLastSibling();
-            RefreshStatus();
+            if (DevTools.TryToggleDevModeWithPin(enteredDigits))
+            {
+                bool active = DevTools.IsDevModeActive;
+                ClosePinOverlay();
+                ShowToast(active ? "DEV MODE: ON  (+1,000 PER DIAMOND)" : "DEV MODE: OFF", active);
+            }
+            else
+            {
+                if (shakeRoutine != null) StopCoroutine(shakeRoutine);
+                shakeRoutine = StartCoroutine(WrongPinFeedbackRoutine());
+            }
         }
     }
 
-    public void RefreshStatus()
+    private void OnBackspacePressed()
     {
-        if (statusText == null) return;
-        int stars = PlayerPrefs.GetInt("StarCount", 0);
-        int best  = PlayerPrefs.GetInt("HighScore", 0);
-        bool one  = DevTools.OneDiamondMode;
-        statusText.text = $"DIAMONDS: {stars}   |   BEST: {best}   |   1-GEM MODE: {(one ? "ON" : "OFF")}";
-        if (oneGemLabel != null) oneGemLabel.text = one ? "1-GEM TEST PRICES: ON" : "1-GEM TEST PRICES: OFF";
-        if (oneGemBg != null) oneGemBg.color = one ? new Color(0.16f, 0.72f, 0.45f, 1f) : new Color(0.24f, 0.28f, 0.35f, 1f);
+        if (inputLocked || enteredDigits.Length == 0) return;
+        enteredDigits = enteredDigits.Substring(0, enteredDigits.Length - 1);
+        UpdatePinDots(DotFilledColor);
+    }
+
+    private void UpdatePinDots(Color filledColor)
+    {
+        if (pinDots == null) return;
+        for (int i = 0; i < pinDots.Length; i++)
+            pinDots[i].color = i < enteredDigits.Length ? filledColor : DotEmptyColor;
+    }
+
+    private IEnumerator WrongPinFeedbackRoutine()
+    {
+        inputLocked = true;
+        UpdatePinDots(DotErrorColor);
+
+        Vector2 basePos = cardRect != null ? cardRect.anchoredPosition : Vector2.zero;
+        const float duration = 0.32f;
+        float elapsed = 0f;
+        while (elapsed < duration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float decay = 1f - Mathf.Clamp01(elapsed / duration);
+            float offsetX = Mathf.Sin(elapsed * 55f) * 24f * decay;
+            if (cardRect != null) cardRect.anchoredPosition = basePos + new Vector2(offsetX, 0f);
+            yield return null;
+        }
+        if (cardRect != null) cardRect.anchoredPosition = basePos;
+
+        enteredDigits = string.Empty;
+        UpdatePinDots(DotFilledColor);
+        inputLocked = false;
+        shakeRoutine = null;
+    }
+
+    private void ShowToast(string message, bool isOn)
+    {
+        if (toastObj == null) BuildToast();
+        if (toastObj == null) return;
+
+        toastText.text = message;
+        toastBg.color = isOn ? new Color(0.11f, 0.56f, 0.36f, 0.96f) : new Color(0.20f, 0.24f, 0.32f, 0.96f);
+        toastObj.SetActive(true);
+        toastObj.transform.SetAsLastSibling();
+
+        if (toastRoutine != null) StopCoroutine(toastRoutine);
+        toastRoutine = StartCoroutine(ToastFadeRoutine());
+    }
+
+    private IEnumerator ToastFadeRoutine()
+    {
+        toastGroup.alpha = 1f;
+        yield return new WaitForSecondsRealtime(1.8f);
+
+        float elapsed = 0f;
+        const float fadeTime = 0.45f;
+        while (elapsed < fadeTime)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            toastGroup.alpha = 1f - Mathf.Clamp01(elapsed / fadeTime);
+            yield return null;
+        }
+        toastGroup.alpha = 0f;
+        toastObj.SetActive(false);
+        toastRoutine = null;
+    }
+
+    private static TMP_FontAsset ResolveFont()
+    {
+        if (GameManager.Instance != null && GameManager.Instance.scoringText != null)
+            return GameManager.Instance.scoringText.font;
+        return TMP_Settings.defaultFontAsset;
+    }
+
+    private void BuildToast()
+    {
+        Canvas canvas = FindGameCanvas();
+        if (canvas == null) return;
+
+        TMP_FontAsset font = ResolveFont();
+        Sprite pill = FxFactory.RoundedSprite();
+
+        RectTransform rt = FxFactory.UiRect("DevModeToast", canvas.transform, new Vector2(0.5f, 1f), new Vector2(0f, -130f), new Vector2(760f, 88f));
+        toastObj = rt.gameObject;
+        toastBg = FxFactory.UiImage(rt, pill, new Color(0.11f, 0.56f, 0.36f, 0.96f), 44f);
+        toastBg.raycastTarget = false;
+        toastGroup = toastObj.AddComponent<CanvasGroup>();
+        toastGroup.blocksRaycasts = false;
+
+        RectTransform txtRt = FxFactory.UiRect("Label", rt, Vector2.zero, Vector2.zero, Vector2.zero);
+        txtRt.anchorMax = Vector2.one;
+        toastText = FxFactory.UiText(txtRt, font, 30f, Color.white, TextAlignmentOptions.Center);
+        toastText.fontStyle = FontStyles.Bold;
+        toastText.raycastTarget = false;
+        toastObj.SetActive(false);
     }
 
     private void BuildOverlay()
     {
-        Canvas canvas = Object.FindAnyObjectByType<Canvas>(FindObjectsInactive.Include);
+        Canvas canvas = FindGameCanvas();
         if (canvas == null) return;
 
-        TMP_FontAsset font = null;
-        if (GameManager.Instance != null && GameManager.Instance.scoringText != null)
-            font = GameManager.Instance.scoringText.font;
+        TMP_FontAsset font = ResolveFont();
         Sprite pill = FxFactory.RoundedSprite();
 
-        overlay = new GameObject("DevToolsOverlay", typeof(RectTransform), typeof(Image));
+        overlay = new GameObject("AccessCodeOverlay", typeof(RectTransform));
         overlay.transform.SetParent(canvas.transform, false);
-        var oRt = overlay.GetComponent<RectTransform>();
+        RectTransform oRt = overlay.GetComponent<RectTransform>();
         oRt.anchorMin = Vector2.zero;
         oRt.anchorMax = Vector2.one;
         oRt.offsetMin = Vector2.zero;
         oRt.offsetMax = Vector2.zero;
-        overlay.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.72f);
+
+        // Sibling backdrop behind the card so only taps outside the card close the overlay.
+        GameObject backdrop = new GameObject("Backdrop", typeof(RectTransform), typeof(Image), typeof(Button));
+        backdrop.transform.SetParent(oRt, false);
+        RectTransform bRt = backdrop.GetComponent<RectTransform>();
+        bRt.anchorMin = Vector2.zero;
+        bRt.anchorMax = Vector2.one;
+        bRt.offsetMin = Vector2.zero;
+        bRt.offsetMax = Vector2.zero;
+        Image backdropImg = backdrop.GetComponent<Image>();
+        backdropImg.color = new Color(0f, 0f, 0f, 0.74f);
+        backdropImg.raycastTarget = true;
+        Button backdropBtn = backdrop.GetComponent<Button>();
+        backdropBtn.targetGraphic = backdropImg;
+        backdropBtn.transition = Selectable.Transition.None;
+        backdropBtn.onClick.AddListener(ClosePinOverlay);
 
         // Card container
-        RectTransform card = FxFactory.UiRect("Card", oRt, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(960f, 1140f));
-        FxFactory.UiImage(card, pill, new Color(0.13f, 0.15f, 0.20f, 0.98f), 36f);
+        cardRect = FxFactory.UiRect("Card", oRt, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(740f, 960f));
+        Image cardBg = FxFactory.UiImage(cardRect, pill, new Color(0.11f, 0.13f, 0.18f, 0.98f), 42f);
+        cardBg.raycastTarget = true;
 
-        var vlg = card.gameObject.AddComponent<VerticalLayoutGroup>();
-        vlg.padding = new RectOffset(44, 44, 44, 44);
-        vlg.spacing = 22f;
+        var vlg = cardRect.gameObject.AddComponent<VerticalLayoutGroup>();
+        vlg.padding = new RectOffset(46, 46, 46, 46);
+        vlg.spacing = 26f;
         vlg.childAlignment = TextAnchor.UpperCenter;
         vlg.childControlWidth = true;
         vlg.childControlHeight = false;
         vlg.childForceExpandWidth = true;
         vlg.childForceExpandHeight = false;
 
-        // Title
-        RectTransform hdr = FxFactory.UiRect("Title", card, Vector2.one * 0.5f, Vector2.zero, new Vector2(0f, 68f));
-        TextMeshProUGUI titleTmp = FxFactory.UiText(hdr, font, 50f, Color.white, TextAlignmentOptions.Center);
-        titleTmp.text = "WALLRUSH DEV TOOLS";
-        titleTmp.fontStyle = FontStyles.Bold;
+        // Neutral header
+        RectTransform hdr = FxFactory.UiRect("Title", cardRect, Vector2.one * 0.5f, Vector2.zero, new Vector2(0f, 64f));
+        TextMeshProUGUI hdrTmp = FxFactory.UiText(hdr, font, 44f, Color.white, TextAlignmentOptions.Center);
+        hdrTmp.text = "ACCESS CODE";
+        hdrTmp.fontStyle = FontStyles.Bold;
+        hdrTmp.raycastTarget = false;
 
-        // Live status bar
-        RectTransform statRt = FxFactory.UiRect("Status", card, Vector2.one * 0.5f, Vector2.zero, new Vector2(0f, 60f));
-        FxFactory.UiImage(statRt, pill, new Color(0.08f, 0.10f, 0.14f, 1f), 20f);
-        statusText = FxFactory.UiText(statRt, font, 28f, new Color(0.65f, 0.90f, 1f, 1f), TextAlignmentOptions.Center);
-        statusText.fontStyle = FontStyles.Bold;
+        // 4 PIN dots row
+        RectTransform dotsRow = FxFactory.UiRect("PinDots", cardRect, Vector2.one * 0.5f, Vector2.zero, new Vector2(0f, 70f));
+        var dotsLayout = dotsRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+        dotsLayout.spacing = 36f;
+        dotsLayout.childAlignment = TextAnchor.MiddleCenter;
+        dotsLayout.childControlWidth = false;
+        dotsLayout.childControlHeight = false;
+        dotsLayout.childForceExpandWidth = false;
+        dotsLayout.childForceExpandHeight = false;
 
-        RectTransform MakeRow()
+        pinDots = new Image[PinLength];
+        for (int i = 0; i < PinLength; i++)
         {
-            var r = FxFactory.UiRect("Row", card, Vector2.one * 0.5f, Vector2.zero, new Vector2(0f, 96f));
-            var hlg = r.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hlg.spacing = 20f;
+            RectTransform dRt = FxFactory.UiRect($"Dot{i}", dotsRow, Vector2.one * 0.5f, Vector2.zero, new Vector2(36f, 36f));
+            pinDots[i] = FxFactory.UiImage(dRt, pill, DotEmptyColor, 18f);
+            pinDots[i].raycastTarget = false;
+        }
+
+        Color keyColor   = new Color(0.19f, 0.23f, 0.31f, 1f);
+        Color utilColor  = new Color(0.26f, 0.29f, 0.38f, 1f);
+
+        void AddKeyRow(string a, string b, string c)
+        {
+            RectTransform row = FxFactory.UiRect("Row", cardRect, Vector2.one * 0.5f, Vector2.zero, new Vector2(0f, 146f));
+            var hlg = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 22f;
             hlg.childControlWidth = true;
             hlg.childControlHeight = true;
             hlg.childForceExpandWidth = true;
             hlg.childForceExpandHeight = true;
-            return r;
+
+            void AddKey(string label)
+            {
+                bool isCancel = label == "CANCEL";
+                bool isDel    = label == "DEL";
+                RectTransform kRt = FxFactory.UiRect("Key_" + label, row, Vector2.one * 0.5f, Vector2.zero, Vector2.zero);
+                Image keyImg = FxFactory.UiImage(kRt, pill, (isCancel || isDel) ? utilColor : keyColor, 30f);
+                keyImg.raycastTarget = true;
+                var btn = kRt.gameObject.AddComponent<Button>();
+                btn.targetGraphic = keyImg;
+                kRt.gameObject.AddComponent<PressScale>();
+
+                if (isCancel) btn.onClick.AddListener(ClosePinOverlay);
+                else if (isDel) btn.onClick.AddListener(OnBackspacePressed);
+                else
+                {
+                    string captured = label;
+                    btn.onClick.AddListener(() => OnDigitPressed(captured));
+                }
+
+                RectTransform tRt = FxFactory.UiRect("Label", kRt, Vector2.zero, Vector2.zero, Vector2.zero);
+                tRt.anchorMax = Vector2.one;
+                TextMeshProUGUI tmp = FxFactory.UiText(tRt, font, (isCancel || isDel) ? 28f : 48f, Color.white, TextAlignmentOptions.Center);
+                tmp.text = label;
+                tmp.fontStyle = FontStyles.Bold;
+                tmp.raycastTarget = false;
+            }
+
+            AddKey(a);
+            AddKey(b);
+            AddKey(c);
         }
 
-        (Image bg, TextMeshProUGUI lbl) AddBtn(Transform parent, string text, Color bgCol, UnityEngine.Events.UnityAction onClick)
-        {
-            var rt = FxFactory.UiRect("Btn", parent, Vector2.one * 0.5f, Vector2.zero, new Vector2(0f, 96f));
-            Image bg = FxFactory.UiImage(rt, pill, bgCol, 28f);
-            var btn = rt.gameObject.AddComponent<Button>();
-            btn.onClick.AddListener(onClick);
-            rt.gameObject.AddComponent<PressScale>();
-            var tRt = FxFactory.UiRect("Text", rt, Vector2.zero, Vector2.zero, Vector2.zero);
-            tRt.anchorMax = Vector2.one;
-            TextMeshProUGUI tmp = FxFactory.UiText(tRt, font, 30f, Color.white, TextAlignmentOptions.Center);
-            tmp.text = text;
-            tmp.fontStyle = FontStyles.Bold;
-            tmp.raycastTarget = false;
-            return (bg, tmp);
-        }
-
-        Color blue   = new Color(0.15f, 0.58f, 0.94f, 1f);
-        Color green  = new Color(0.16f, 0.72f, 0.45f, 1f);
-        Color slate  = new Color(0.24f, 0.28f, 0.35f, 1f);
-        Color red    = new Color(0.78f, 0.24f, 0.28f, 1f);
-
-        // Row 1: Diamonds
-        RectTransform r1 = MakeRow();
-        AddBtn(r1, "+1,000 ◆",  blue,  () => DevTools.AddDiamonds(1000));
-        AddBtn(r1, "+10,000 ◆", blue,  () => DevTools.AddDiamonds(10000));
-        AddBtn(r1, "SET 0 ◆",   slate, () => DevTools.SetDiamonds(0));
-
-        // Row 2: Themes
-        RectTransform r2 = MakeRow();
-        AddBtn(r2, "UNLOCK ALL THEMES", green, () => DevTools.SetAllThemesUnlocked(true));
-        AddBtn(r2, "LOCK THEMES",       slate, () => DevTools.SetAllThemesUnlocked(false));
-
-        // Row 3: 1-Diamond Test Pricing Toggle
-        RectTransform r4 = MakeRow();
-        (oneGemBg, oneGemLabel) = AddBtn(r4, "1-GEM TEST PRICES: OFF", slate, () => DevTools.OneDiamondMode = !DevTools.OneDiamondMode);
-
-        // Row 5: Scores & Tutorial
-        RectTransform r5 = MakeRow();
-        AddBtn(r5, "RESET HIGH SCORE (0)", slate, () => DevTools.ResetHighScore());
-        AddBtn(r5, "RESET TUTORIAL",       slate, () => DevTools.ResetTutorial());
-
-        // Row 6: Full Wipe
-        RectTransform r6 = MakeRow();
-        AddBtn(r6, "RESET EVERYTHING (FRESH INSTALL)", red, () => DevTools.ResetAllProgress());
-
-        // Row 7: Close
-        RectTransform r7 = MakeRow();
-        AddBtn(r7, "CLOSE", new Color(0.32f, 0.36f, 0.44f, 1f), () => overlay.SetActive(false));
+        AddKeyRow("1", "2", "3");
+        AddKeyRow("4", "5", "6");
+        AddKeyRow("7", "8", "9");
+        AddKeyRow("CANCEL", "0", "DEL");
 
         overlay.SetActive(false);
     }
 
     private sealed class TitleTapTrigger : MonoBehaviour, IPointerClickHandler
     {
-        public System.Action onTap;
+        public Action onTap;
         public void OnPointerClick(PointerEventData eventData) => onTap?.Invoke();
     }
 }
-#endif

@@ -869,10 +869,7 @@ PlayerSettings:
   webGLCloseOnQuit: 0
   webWasm2023: 0
   webEnableSubmoduleStrippingCompatibility: 0
-  scriptingDefineSymbols:
-    Android: WALLRUSH_DEV_MODE
-    Standalone: WALLRUSH_DEV_MODE
-    iPhone: WALLRUSH_DEV_MODE
+  scriptingDefineSymbols: {}
   additionalCompilerArguments: {}
   platformArchitecture: {}
   scriptingBackend:

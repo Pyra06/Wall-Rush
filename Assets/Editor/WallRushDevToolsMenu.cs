@@ -1,8 +1,5 @@
 #if UNITY_EDITOR
-using System.Collections.Generic;
-using System.Linq;
 using UnityEditor;
-using UnityEditor.Build;
 using UnityEngine;
 
 /// <summary>
@@ -12,50 +9,21 @@ using UnityEngine;
 public static class WallRushDevToolsMenu
 {
     private const string Root = "WallRush/Dev Tools/";
-    private const string BuildDevModePath = Root + "Developer Mode in Builds (1,000 Diamonds per Collect)";
-    private const string BuildDevModeDefine = "WALLRUSH_DEV_MODE";
+    private const string RuntimeDevModePath = Root + "Developer Mode (Local PlayerPrefs: +1,000 Diamonds per Collect)";
     private const string OneGemPath = Root + "Pricing/1-Diamond Test Mode";
 
-    private static readonly NamedBuildTarget[] BuildTargets =
+    [MenuItem(RuntimeDevModePath, false, 1)]
+    public static void ToggleRuntimeDevMode()
     {
-        NamedBuildTarget.Android,
-        NamedBuildTarget.iOS,
-        NamedBuildTarget.Standalone,
-    };
-
-    private static bool IsBuildDevModeActive()
-    {
-        string defines = PlayerSettings.GetScriptingDefineSymbols(NamedBuildTarget.Android);
-        return defines.Split(';').Any(d => d.Trim() == BuildDevModeDefine);
+        bool next = !DevTools.IsDevModeActive;
+        DevTools.IsDevModeActive = next;
+        Debug.Log($"[WallRush Dev] Local Developer Mode = {(next ? "ON (+1,000 diamonds per collect)" : "OFF (normal +1)")}. Note: fresh installs always start OFF; unlock in-game via 7 taps on SETTINGS + PIN.");
     }
 
-    private static void SetBuildDevModeActive(bool enabled)
+    [MenuItem(RuntimeDevModePath, true)]
+    public static bool ToggleRuntimeDevModeValidate()
     {
-        foreach (NamedBuildTarget target in BuildTargets)
-        {
-            string raw = PlayerSettings.GetScriptingDefineSymbols(target);
-            var list = raw.Split(';')
-                .Select(s => s.Trim())
-                .Where(s => !string.IsNullOrEmpty(s) && s != BuildDevModeDefine)
-                .ToList();
-            if (enabled) list.Add(BuildDevModeDefine);
-            PlayerSettings.SetScriptingDefineSymbols(target, string.Join(";", list));
-        }
-        AssetDatabase.SaveAssets();
-    }
-
-    [MenuItem(BuildDevModePath, false, 1)]
-    public static void ToggleBuildDevMode()
-    {
-        bool next = !IsBuildDevModeActive();
-        SetBuildDevModeActive(next);
-        Debug.Log($"[WallRush Dev] Developer Mode in Builds = {(next ? "ON (+1,000 diamonds per diamond collected)" : "OFF (normal production +1 diamond)")}");
-    }
-
-    [MenuItem(BuildDevModePath, true)]
-    public static bool ToggleBuildDevModeValidate()
-    {
-        Menu.SetChecked(BuildDevModePath, IsBuildDevModeActive());
+        Menu.SetChecked(RuntimeDevModePath, DevTools.IsDevModeActive);
         return true;
     }
 

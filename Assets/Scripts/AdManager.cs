@@ -48,9 +48,14 @@ public class AdManager : MonoBehaviour
     private string bannerId => useTestAdUnits ? TestBannerId : ProdBannerId;
     private string rewardedId => useTestAdUnits ? TestRewardedId : ProdRewardedId;
 
+    public const int RewardedInterstitialDiamondBonus = 10;
+
     public BannerView bannerView;
     public RewardedInterstitialAd rewardedInterAd;
     public RewardedAd rewardedAd;
+
+    /// <summary>True when the most recent ShowRewardedInterstitialAd call actually presented an ad (watched or skipped).</summary>
+    public bool LastRewardedInterstitialShown { get; private set; }
 
     private void Start()
     {
@@ -175,11 +180,13 @@ public class AdManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Shows the rewarded interstitial. Always completes (true = reward granted), including when the
-    /// ad fails to open — previously a failed show left the awaiting caller (ResetGame) hanging forever.
+    /// Shows the rewarded interstitial. Always completes (true = user watched in full and earned
+    /// the +10 diamond bonus; false = user skipped early, no ad loaded, or ad failed to open).
     /// </summary>
     public async Task<bool> ShowRewardedInterstitialAd()
     {
+        LastRewardedInterstitialShown = false;
+
         if (rewardedInterAd != null && rewardedInterAd.CanShowAd())
         {
             PauseMusic();
@@ -187,6 +194,8 @@ public class AdManager : MonoBehaviour
 
             var tcs = new TaskCompletionSource<bool>();
             bool rewardGranted = false;
+            bool bonusPaid = false;
+            bool closed = false;
             RewardedInterstitialAd ad = rewardedInterAd;
 
             Action onClosed = null;
@@ -195,6 +204,8 @@ public class AdManager : MonoBehaviour
             {
                 ad.OnAdFullScreenContentClosed -= onClosed;
                 ad.OnAdFullScreenContentFailed -= onFailed;
+                closed = true;
+                LastRewardedInterstitialShown = true;
                 tcs.TrySetResult(rewardGranted);
                 LoadBannerAd();
             };
@@ -202,6 +213,8 @@ public class AdManager : MonoBehaviour
             {
                 ad.OnAdFullScreenContentClosed -= onClosed;
                 ad.OnAdFullScreenContentFailed -= onFailed;
+                closed = true;
+                LastRewardedInterstitialShown = false;
                 tcs.TrySetResult(false);
             };
             ad.OnAdFullScreenContentClosed += onClosed;
@@ -209,9 +222,11 @@ public class AdManager : MonoBehaviour
 
             ad.Show((Reward reward) =>
             {
-                // "ExperincePoints" (sic) is currently not read anywhere.
-                PlayerPrefs.SetInt("ExperincePoints", PlayerPrefs.GetInt("ExperincePoints", 0) + 1);
+                // Fired ONLY when the user finishes watching the rewarded interstitial (never on skip).
+                if (bonusPaid) return;
+                bonusPaid = true;
                 rewardGranted = true;
+                GrantRewardedInterstitialDiamonds(notifyHudNow: closed);
             });
 
             return await tcs.Task;
@@ -222,6 +237,22 @@ public class AdManager : MonoBehaviour
             LoadRewardedInterstitialAd();
         }
         return false;
+    }
+
+    private static void GrantRewardedInterstitialDiamonds(bool notifyHudNow)
+    {
+        int updated = PlayerPrefs.GetInt("StarCount", 0) + RewardedInterstitialDiamondBonus;
+        PlayerPrefs.SetInt("StarCount", updated);
+        PlayerPrefs.Save();
+
+        if (GameManager.Instance != null && GameManager.Instance.totalStarText != null)
+            GameManager.Instance.totalStarText.text = updated.ToString();
+
+        if (notifyHudNow && GameHud.Instance != null)
+        {
+            GameHud.Instance.OnDiamond();
+            GameHud.Instance.Callout($"+{RewardedInterstitialDiamondBonus} DIAMONDS!", 0.95f);
+        }
     }
 
     public void RewardedInterstitialAdEvents(RewardedInterstitialAd ad)
