@@ -52,31 +52,9 @@ public class GameHud : MonoBehaviour
 
         foreach (Button b in FindObjectsByType<Button>(FindObjectsInactive.Include))
         {
-            if (b.name == "DiamondToResume") ShowContinuePrice((RectTransform)b.transform);
             if (b.transform == play || b.gameObject == watchAd) continue;
             if (b.GetComponent<PressScale>() == null) b.gameObject.AddComponent<PressScale>();
         }
-    }
-
-    // The button art has "15" baked in; cover it with the button's own orange and print the real price.
-    private void ShowContinuePrice(RectTransform button)
-    {
-        RectTransform patch = FxFactory.UiRect("Price", button, Vector2.zero, Vector2.zero, Vector2.zero);
-        patch.anchorMin = new Vector2(0.83f, 0.28f);
-        patch.anchorMax = new Vector2(0.95f, 0.72f);
-        patch.sizeDelta = Vector2.zero;
-        Image fill = FxFactory.UiImage(patch, null, new Color32(247, 131, 83, 255));
-        fill.raycastTarget = false;
-        RectTransform label = FxFactory.UiRect("Amount", patch, Vector2.zero, Vector2.zero, Vector2.zero);
-        label.anchorMin = Vector2.zero;
-        label.anchorMax = Vector2.one;
-        label.sizeDelta = Vector2.zero;
-        TextMeshProUGUI amount = FxFactory.UiText(label, gm.scoringText.font, 60f, Color.white, TextAlignmentOptions.Center);
-        amount.enableAutoSizing = true;
-        amount.fontSizeMin = 20f;
-        amount.fontSizeMax = 60f;
-        amount.raycastTarget = false;
-        amount.text = gm.ContinueCost.ToString();
     }
 
     private void OnDestroy() { if (Instance == this) Instance = null; }
@@ -102,6 +80,8 @@ public class GameHud : MonoBehaviour
         flash.gameObject.SetActive(false);
         tutorialStep = PlayerPrefs.GetInt(TutorialKey, 0) == 0 && PlayerPrefs.GetInt("HighScore", 0) < 5 ? 0 : -1;
     }
+
+    public void RefreshFromDevTools() => Refresh();
 
     private void Refresh()
     {
@@ -327,9 +307,22 @@ public class GameHud : MonoBehaviour
         HideTitle(gm.totalStarText);
 
         // Soft dark spot so the white score stays readable on any sky
-        RectTransform spot = FxFactory.UiRect("ScoreBackdrop", ui, topCenter, new Vector2(0f, -370f), new Vector2(950f, 860f));
+        RectTransform spot = FxFactory.UiRect("ScoreBackdrop", ui, topCenter, new Vector2(0f, -400f), new Vector2(950f, 860f));
         scoreBackdrop = FxFactory.UiImage(spot, dot, new Color(0f, 0f, 0f, 0.6f));
         spot.SetAsFirstSibling();
+
+        // Give Score + its New-Best Crown generous clean clearance below BestChip (fixes BEST pill / Crown overlap!)
+        RectTransform scoreRt = gm.scoringText.rectTransform;
+        scoreRt.anchoredPosition = new Vector2(scoreRt.anchoredPosition.x, -318f);
+        if (gm.crownIconGameUi != null)
+        {
+            RectTransform crownRt = gm.crownIconGameUi.GetComponent<RectTransform>();
+            if (crownRt != null)
+            {
+                crownRt.localScale = Vector3.one * 2.15f;
+                crownRt.anchoredPosition = new Vector2(0f, -14f);
+            }
+        }
 
         // Diamond counter + best score, top right
         diamondChip = FxFactory.UiRect("DiamondChip", ui, Vector2.one, new Vector2(-50f, -125f), new Vector2(230f, 96f));
@@ -347,8 +340,8 @@ public class GameHud : MonoBehaviour
         diamondText.enableAutoSizing = true;
         diamondText.fontSizeMin = 24f;
         diamondText.fontSizeMax = 58f;
-        // Best score at the top centre, above the score it belongs to (away from the diamond count).
-        bestChip = FxFactory.UiRect("BestChip", ui, new Vector2(0.5f, 1f), new Vector2(0f, -125f), new Vector2(270f, 60f));
+        // Best score at the top centre, cleanly above Score + Crown with zero overlap.
+        bestChip = FxFactory.UiRect("BestChip", ui, new Vector2(0.5f, 1f), new Vector2(0f, -112f), new Vector2(270f, 60f));
         bestChip.pivot = new Vector2(0.5f, 0.5f);
         FxFactory.UiImage(bestChip, pill, new Color(0f, 0f, 0f, 0.45f), 30f);
         Image crown = gm.crownIconGameUi != null ? gm.crownIconGameUi.GetComponent<Image>() : null;
@@ -360,7 +353,7 @@ public class GameHud : MonoBehaviour
         bestText.fontSizeMax = 40f;
 
         // Rush meter under the score
-        rushBar = FxFactory.UiRect("RushBar", ui, topCenter, new Vector2(0f, -520f), new Vector2(420f, 34f));
+        rushBar = FxFactory.UiRect("RushBar", ui, topCenter, new Vector2(0f, -558f), new Vector2(420f, 34f));
         FxFactory.UiImage(rushBar, pill, new Color(0f, 0f, 0f, 0.5f), 17f);
         RectTransform area = FxFactory.UiRect("Area", rushBar, Vector2.zero, Vector2.zero, Vector2.zero);
         area.anchorMax = Vector2.one;

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -166,6 +167,7 @@ public class ThemeManager : MonoBehaviour
 
     private Vector2? gradientScene; // Floor Gradient z position and length scale as set in the scene
     private Material defaultTrackMat, defaultGradMat, noirTrackMat, noirGradMat;
+    private bool hasStartedInitialMusic;
 
     private void OnDestroy()
     {
@@ -287,12 +289,21 @@ public class ThemeManager : MonoBehaviour
         }
 
         if (backgroundForSprite != null && activeTheme.popUpBackgroundSprite != null)
+        {
             backgroundForSprite.GetComponent<Image>().sprite = activeTheme.popUpBackgroundSprite;
+
+            // Snow theme uses a pale silver-grey popup frame where white "STORE" text washes out;
+            // switch the popup header text to crisp deep alpine slate on Snow and pure white otherwise.
+            Transform titleTr = backgroundForSprite.transform.Find("Background/ShopTitle");
+            if (titleTr != null && titleTr.TryGetComponent<TMP_Text>(out var titleTmp))
+                titleTmp.color = world == World.Alpine ? new Color(0.14f, 0.21f, 0.30f, 1f) : Color.white;
+        }
 
         // A theme's own track in Resources/Music/<themeID> wins over the scene's clip.
         // Keep the previous track if a theme has no music at all (Theme (8) currently has none).
         AudioClip themeTrack = Resources.Load<AudioClip>("Music/" + activeTheme.themeID);
         if (themeTrack == null) themeTrack = activeTheme.themeMusic;
+        bool clipChanged = themeTrack != null && musicSource.clip != themeTrack;
         if (themeTrack != null)
             musicSource.clip = themeTrack;
         musicSource.loop = true; // the scene source has Loop off; short theme tracks must repeat
@@ -301,9 +312,25 @@ public class ThemeManager : MonoBehaviour
 
         if (CanPlayMusic)
         {
+            bool isLaunchStart = !hasStartedInitialMusic;
+            hasStartedInitialMusic = true;
+
             if (musicSource.isActiveAndEnabled)
             {
-                musicSource.Play();
+                if (AudioManager.instance != null)
+                {
+                    if (!musicSource.isPlaying || clipChanged)
+                    {
+                        float fade = isLaunchStart
+                            ? AudioManager.LaunchBgmFadeSeconds
+                            : AudioManager.SwitchBgmFadeSeconds;
+                        AudioManager.instance.FadeInBgm(fade, restart: true);
+                    }
+                }
+                else
+                {
+                    musicSource.Play();
+                }
             }
         }
 

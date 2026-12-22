@@ -1,11 +1,18 @@
 Shader "WallRush/Face"
 {
+    Properties
+    {
+        _Low ("Low Tint", Vector) = (0.105, 0.034, 0.39, 1)
+        _High ("High Tint", Vector) = (0.45, 0.31, 0.96, 1)
+        _Visibility ("Visibility", Vector) = (1, 1, 0, 0)
+        _Mono ("Monochrome", Float) = 0
+    }
     SubShader
     {
         Tags { "Queue"="Transparent-10" "RenderType"="Transparent" }
         Blend SrcAlpha OneMinusSrcAlpha
         ZWrite Off
-        Offset -1, -1
+        Offset -2, -2
         Pass
         {
             CGPROGRAM
@@ -15,9 +22,9 @@ Shader "WallRush/Face"
             #include "UnityCG.cginc"
 
             float4 _Edges[5];
-            half2 _Visibility;
-            half3 _Low, _High;
-            half _Mono;
+            float4 _Visibility;
+            float4 _Low, _High;
+            float _Mono;
             struct v2f { float4 pos : SV_POSITION; float4 sides : TEXCOORD0; float4 cap : TEXCOORD1; };
             v2f vert(float4 vertex : POSITION, float2 uv : TEXCOORD0)
             {
@@ -38,7 +45,7 @@ Shader "WallRush/Face"
                 float aa = max(0.001, fwidth(d) * 0.62);
                 half stroke = smoothstep(0.022-aa, 0.022+aa, d) * (1-smoothstep(0.103-aa, 0.103+aa, d));
                 half fill = smoothstep(0.11, 0.21, d);
-                half3 glass = lerp(_Low, _High, saturate(i.cap.y * 0.7 + 0.5));
+                half3 glass = lerp(_Low.rgb, _High.rgb, saturate(i.cap.y * 0.7 + 0.5));
                 half2 p = i.cap.wy;
                 glass *= 0.64 + 0.27 * step(abs(p.x), abs(p.y)) + 0.23 * step(0, p.x);
                 half3 darkInk = lerp(half3(0.006, 0.004, 0.033), half3(0.014, 0.014, 0.014), _Mono);

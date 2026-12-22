@@ -31,7 +31,7 @@ Shader "WallRush/Festival Air"
                 float2 p = float2(0, 0.318) + reach * delta;
                 p += float2(-delta.y, delta.x) * width * v.x;
                 v2f o;
-                o.pos = float4(p.x, p.y * _ProjectionParams.x, 0, 1);
+                o.pos = float4(p.x, p.y * _ProjectionParams.x, 0.5, 1);
                 o.uv = v.xy;
                 o.screen = p;
                 float fade = smoothstep(0.02, 0.45, t) * (1 - smoothstep(0.74, 1.0, t));

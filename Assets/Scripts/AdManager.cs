@@ -93,8 +93,14 @@ public class AdManager : MonoBehaviour
 
     private void ResumeMusic()
     {
-        if (ThemeManager.Instance != null && ThemeManager.Instance.musicSource != null && ThemeManager.Instance.musicSource.isActiveAndEnabled)
+        if (AudioManager.instance != null)
+        {
+            AudioManager.instance.ResumeBgmWithFadeIn();
+        }
+        else if (ThemeManager.Instance != null && ThemeManager.Instance.musicSource != null && ThemeManager.Instance.musicSource.isActiveAndEnabled)
+        {
             ThemeManager.Instance.musicSource.Play();
+        }
     }
 
     #region Banner

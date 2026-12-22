@@ -40,7 +40,7 @@ public class GameManager : MonoBehaviour
     private int continueTimes = 0;
     private int showAdAt = 2;          // show the rewarded-interstitial every N games
     private int requiredStars = 50;    // diamonds to continue a run (shown on the button by GameHud; a good run earns ~40)
-    public int ContinueCost => requiredStars;
+    public int ContinueCost => DevTools.EffectiveCost(requiredStars);
     private int starCount = 0;         // diamonds collected this run
     private int holePosition = 0;      // lane index (0/1/2) of the last spawned hole, used to place diamonds
     private int currentScore = 0;
@@ -634,13 +634,14 @@ public class GameManager : MonoBehaviour
             stars.RemoveAt(index);
         }
 
-        int totalStarCount = PlayerPrefs.GetInt("StarCount", 0) + 1;
+        int diamondGain = DevTools.DiamondCollectReward;
+        int totalStarCount = PlayerPrefs.GetInt("StarCount", 0) + diamondGain;
         PlayerPrefs.SetInt("StarCount", totalStarCount);
         PlayerPrefs.Save();
 
         totalStarText.text = totalStarCount.ToString();
 
-        starCount++;
+        starCount += diamondGain;
         hud.OnDiamond();
         fever.AddDiamond();
     }
@@ -907,22 +908,30 @@ public class GameManager : MonoBehaviour
         float setDuration = Mathf.Lerp(maxDuration, minDuration, normalized);
 
         if (player.childCount == 0) yield break;
-        Material mat = player.GetChild(0).GetComponent<SkinnedMeshRenderer>().material;
+        SkinnedMeshRenderer smr = player.GetChild(0).GetComponent<SkinnedMeshRenderer>();
+        if (smr == null) yield break;
 
         float startValue = SetActive ? -42f : -45f;
         float endValue = SetActive ? -45f : -40f;
 
-        mat.SetFloat(ShaderCutOffHeight, startValue);
+        void ApplyCutOff(float v)
+        {
+            if (smr == null) return;
+            Material m = smr.sharedMaterial;
+            if (m != null && m.HasProperty(ShaderCutOffHeight)) m.SetFloat(ShaderCutOffHeight, v);
+        }
+
+        ApplyCutOff(startValue);
 
         float elapsed = 0f;
         while (elapsed < setDuration)
         {
             elapsed += Time.unscaledDeltaTime;
-            mat.SetFloat(ShaderCutOffHeight, Mathf.Lerp(startValue, endValue, elapsed / setDuration));
+            ApplyCutOff(Mathf.Lerp(startValue, endValue, elapsed / setDuration));
             yield return null;
         }
 
-        mat.SetFloat(ShaderCutOffHeight, endValue);
+        ApplyCutOff(endValue);
     }
 
     private static readonly int ShaderCutOffHeight = Shader.PropertyToID("_CutOffHeight");
@@ -1072,7 +1081,7 @@ public class GameManager : MonoBehaviour
     {
         if (!gameRunning) return;
 
-        bool hasEnoughStars = PlayerPrefs.GetInt("StarCount", 0) >= requiredStars;
+        bool hasEnoughStars = PlayerPrefs.GetInt("StarCount", 0) >= ContinueCost;
 
         bool adAvailable = adManager.rewardedAd != null && adManager.rewardedAd.CanShowAd();
         uiManager.UseStarsObject.GetComponent<Button>().interactable = hasEnoughStars;
@@ -1098,11 +1107,12 @@ public class GameManager : MonoBehaviour
 
         int totalStarCount = PlayerPrefs.GetInt("StarCount", 0);
 
-        if (totalStarCount >= requiredStars)
+        int cost = ContinueCost;
+        if (totalStarCount >= cost)
         {
-            PlayerPrefs.SetInt("StarCount", totalStarCount - requiredStars);
+            PlayerPrefs.SetInt("StarCount", totalStarCount - cost);
             PlayerPrefs.Save();
-            totalStarText.text = (totalStarCount - requiredStars).ToString();
+            totalStarText.text = (totalStarCount - cost).ToString();
 
             StartCoroutine(ContinueGame());
         }

@@ -16,6 +16,11 @@ public class AudioManager : MonoBehaviour
     // '0' = ON. The old default was "111" which meant a fresh install started with music, SFX and
     // vibration all OFF. Change back to "111" if that was intentional.
     private const string DefaultSettings = "000";
+    // Master mix headroom: keeps normalized -16 dBFS BGM lush underneath without burying SFX.
+    private const float BgmMixVolume = 0.62f;
+    public const float LaunchBgmFadeSeconds = 1.6f;
+    public const float SwitchBgmFadeSeconds = 0.65f;
+    public const float ToggleBgmFadeSeconds = 0.5f;
     public static AudioManager instance;
 
     public Sprite[] stateSprite;
@@ -40,18 +45,112 @@ public class AudioManager : MonoBehaviour
     public List<Button> allButtons = new List<Button>();
 
     private string settings = DefaultSettings;
+    private Coroutine bgmFadeCoroutine;
 
     private void Awake()
     {
         if (instance == null)
         {
             instance = this;
+            settings = PlayerPrefs.GetString("Settings", DefaultSettings);
+            if (settings == null || settings.Length < 3) settings = DefaultSettings;
+
+            if (bgmSource != null)
+            {
+                bgmSource.playOnAwake = false;
+                bgmSource.volume = 0f;
+                bgmSource.enabled = settings[0] != '1';
+            }
+            if (sfxSource != null) sfxSource.volume = 1f;
         }
     }
 
     private void Start()
     {
         LoadSettings();
+    }
+
+    /// <summary>Starts or fades BGM smoothly from silence up to <see cref="BgmMixVolume"/>.</summary>
+    public void FadeInBgm(float duration = LaunchBgmFadeSeconds, bool restart = false)
+    {
+        if (bgmSource == null || !bgmSource.isActiveAndEnabled || bgmSource.clip == null) return;
+
+        if (bgmFadeCoroutine != null)
+        {
+            StopCoroutine(bgmFadeCoroutine);
+            bgmFadeCoroutine = null;
+        }
+
+        if (restart || !bgmSource.isPlaying)
+        {
+            bgmSource.volume = 0f;
+            bgmSource.Play();
+        }
+
+        bgmFadeCoroutine = StartCoroutine(FadeBgmVolumeRoutine(bgmSource.volume, BgmMixVolume, duration));
+    }
+
+    /// <summary>Resumes paused BGM (e.g. after a fullscreen ad) with a gentle fade-in.</summary>
+    public void ResumeBgmWithFadeIn(float duration = ToggleBgmFadeSeconds)
+    {
+        if (bgmSource == null || !bgmSource.isActiveAndEnabled || bgmSource.clip == null) return;
+
+        if (bgmFadeCoroutine != null)
+        {
+            StopCoroutine(bgmFadeCoroutine);
+            bgmFadeCoroutine = null;
+        }
+
+        bgmSource.volume = 0f;
+        bgmSource.UnPause();
+        if (!bgmSource.isPlaying) bgmSource.Play();
+        bgmFadeCoroutine = StartCoroutine(FadeBgmVolumeRoutine(0f, BgmMixVolume, duration));
+    }
+
+    /// <summary>Immediately stops BGM playback and cancels any active fade.</summary>
+    public void StopBgmImmediate()
+    {
+        if (bgmFadeCoroutine != null)
+        {
+            StopCoroutine(bgmFadeCoroutine);
+            bgmFadeCoroutine = null;
+        }
+        if (bgmSource != null)
+        {
+            bgmSource.volume = 0f;
+            bgmSource.Stop();
+        }
+    }
+
+    private IEnumerator FadeBgmVolumeRoutine(float fromVolume, float toVolume, float duration)
+    {
+        if (bgmSource == null) yield break;
+        if (duration <= 0.001f)
+        {
+            bgmSource.volume = toVolume;
+            bgmFadeCoroutine = null;
+            yield break;
+        }
+
+        float elapsed = 0f;
+        bgmSource.volume = fromVolume;
+        while (elapsed < duration)
+        {
+            if (bgmSource == null || !bgmSource.isActiveAndEnabled)
+            {
+                bgmFadeCoroutine = null;
+                yield break;
+            }
+            elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            float t = Mathf.Clamp01(elapsed / duration);
+            // Perceptual power curve feels linearly smooth to human hearing (logarithmic loudness).
+            float eased = Mathf.Pow(t, 1.8f);
+            bgmSource.volume = Mathf.Lerp(fromVolume, toVolume, eased);
+            yield return null;
+        }
+
+        if (bgmSource != null) bgmSource.volume = toVolume;
+        bgmFadeCoroutine = null;
     }
 
     public void AssignAndPlaySFX(int i)
@@ -97,7 +196,7 @@ public class AudioManager : MonoBehaviour
     {
         settings = PlayerPrefs.GetString("Settings", DefaultSettings);
         if (settings == null || settings.Length < 3) settings = DefaultSettings;
-        UpdateMusicSettings();
+        UpdateMusicSettings(isInitialLoad: true);
         UpdateSfxSettings();
         UpdateVibrateSettings();
     }
@@ -108,18 +207,31 @@ public class AudioManager : MonoBehaviour
         PlayerPrefs.Save();
     }
 
-    private void UpdateMusicSettings()
+    private void UpdateMusicSettings(bool isInitialLoad = false)
     {
         bool isMusicOff = settings[0] == '1';
         bgmSource.enabled = !isMusicOff;
 
         if (bgmSource.isActiveAndEnabled)
         {
-            bgmSource.Play();
+            if (isInitialLoad)
+            {
+                // Avoid starting the wrong default clip before ThemeManager resolves RandomTheme,
+                // and avoid restarting if ThemeManager.Start() already began the launch fade-in.
+                bool awaitingRandomTheme = PlayerPrefs.GetString("ActiveTheme", "Theme (1)") == "RandomTheme";
+                if (!bgmSource.isPlaying && !awaitingRandomTheme && bgmSource.clip != null)
+                {
+                    FadeInBgm(LaunchBgmFadeSeconds, restart: true);
+                }
+            }
+            else
+            {
+                FadeInBgm(ToggleBgmFadeSeconds, restart: !bgmSource.isPlaying);
+            }
         }
         else
         {
-            bgmSource.Stop();
+            StopBgmImmediate();
         }
 
         UpdateButtonStates(musicBtns, musicIcon, musicbackgrounds, isMusicOff);

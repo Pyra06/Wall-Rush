@@ -126,7 +126,7 @@ Manager   ThemeManager, GameManager, SideObjectSpawnManager (DISABLED by default
 | MainMenu/PlayButton | `UIManager.PlayGame` |
 | MainMenu/SettingButton | `UIAnimator.AnimatePopup(SettingsPopUp)`, hides logo Image + PlayButton, `AudioManager.AssignAndPlaySFX` |
 | MainMenu/ShopButton | `UIAnimator.AnimatePopup(ShopPopUp)`, `ShopManager.enabled = true`, hides Image + PlayButton, SFX |
-| Settings/Close, Shop/Close | `UIAnimator.DeanimatePopup`, re-show Image + PlayButton, `PlayerController.SetMode`, SFX (Shop/Close also disables ShopManager) |
+| Settings/Close, Shop/Close | `UIAnimator.DeanimatePopup`, re-show Image + PlayButton, SFX (Shop/Close also disables ShopManager; legacy `PlayerController.SetMode` debug wall-pass hack removed) |
 | Settings & Pause ToggleButtons | `AudioManager.ToggleMusic / ToggleSFX / ToggleVibration` |
 | GameUI/PauseButton | `UIAnimator.AnimatePopup(PausePopUp)`, `GameManager.PauseGame`, SFX |
 | Pause/Close | `UIAnimator.DeanimatePopup`, `GameManager.ResumeGame`, SFX |
@@ -154,7 +154,8 @@ Manager   ThemeManager, GameManager, SideObjectSpawnManager (DISABLED by default
 | **AutoObjectPool** | each OP_* | In `Start()` it collects its children as pooled objects and registers itself. `Spawn(pos[,rot])` un-parents and activates the object, growing the pool by cloning element 0. `Despawn` deactivates the object and re-parents it to the pool. An empty pool returns an empty `<type>_Fallback` GameObject. Also defines `ConditionalFieldAttribute` + editor drawer. |
 | **SideObjectSpawnManager** | Manager (disabled until a run starts) | Scrolling roadside decorations (left/right "side" objects at random X, "road" objects at fixed X ±3.25) from theme pools, with a distance-based sprite alpha fade-in. `OnEnable` → `InitializePrefabs`; `ClearAllPrefabs`. |
 | **ThemeManager** | Manager | `List<Theme> themes` (serializable class: themeID, backgroundObject, gradient/track sprites, solid/hole wall materials, player material, music, 4 button sprites on/off, popup bg, isUnlocked). Persists unlocks + active theme in PlayerPrefs. `"RandomTheme"` picks a random unlocked theme each time `SetActiveTheme()` is called (start, play again, back to menu). `buttonsForSprite` order = Setting, Shop, Retry, Home. |
-| **ShopManager** | ShopPopUp | Theme shop UI: preview, Buy/Select/Selected buttons, tile borders, smooth horizontal snap. Buy cost = `themeCost` (**1000 diamonds**, set 2026-12-18). |
+| **ShopManager** | ShopPopUp | Native Themes Store (`themeCost = 1000`, native `UI_Assets/Store/Purchase.png` updated to `◆ 1000`): slightly expanded breathable Store frame matching existing UI art, `Resources/ShopPreviews/Theme (1..9)`, disabled button affordability tint, centered smooth scroll snap, and `DevTools.EffectiveCost` support. |
+| **DevTools / WallRushDevToolsMenu** | `Assets/Scripts/DevTools.cs` &amp; `Assets/Editor/WallRushDevToolsMenu.cs` | Editor &amp; Development-build only developer tools (100% compiled out of Release builds): Unity top-bar menu `WallRush / Dev Tools / ...` AND a hidden in-game Dev Panel (tap the `SETTINGS` title 5 times in `SettingsPopUp`) to add/set diamonds, unlock/lock all themes, toggle 1-Diamond Test Mode (prices themes &amp; continue at `1 ◆`), reset High Score / Tutorial, or wipe all progress. |
 | **ThemeItem** | each shop tile | `themeID = gameObject.name`. Click → `ShopManager.UpdatePreviewAndButtons`. |
 | **UIManager** | Manager | Main-menu enter/exit animations (uses MainMenuUI child **indices** 0/1/2), continue-prompt timer (`duration` 5s, radial fill, tick SFX, "No thanks" appears at 3s), throbbing Watch-Ad button. `StopCoroutine()` (custom, no args) stops the timer. |
 | **UIAnimator** | Manager | Popup scale-in/out + dim background, `ClickDisabler` during anims. `FadeIn/FadeOut(Image)`, `MoveUI(RectTransform)`. Uses unscaled time. Singleton. |
@@ -233,6 +234,8 @@ PlayAgain → SetActiveTheme() (re-rolls RandomTheme) → ResetGame().  Home →
 | `Settings` | string(3) | `[music, sfx, vibration]`. **`'0'` = ON, `'1'` = OFF** (inverted!). Default is now `"000"` (see §7). |
 | `ActiveTheme` | string | themeID or `"RandomTheme"`. |
 | `ThemeUnlocked_<themeID>` | int 0/1 | Unlock state. Defaults: Theme (1) and RandomTheme unlocked. |
+| `ActiveSkin` | string | Equipped Character Armor Skin ID (`classic`, `aegis`, `sovereign`, `valkyrie`, `vanguard`, `shogun`, `arcane`, `voidspike`). |
+| `SkinUnlocked_<skinID>` | int 0/1 | Character Armor Skin unlock state (`classic` always unlocked). |
 | `TutorialDone` | int 0/1 | First-run swipe hints finished. Hints also stay off when `HighScore` ≥ 5. |
 | `ExperincePoints` (sic) | int | +1 per rewarded-interstitial reward. **Never read.** |
 
@@ -366,7 +369,10 @@ This earlier pass focused on Theme (5). Its roadside, wall and player treatments
 - **No manta** (removed 2026-12-18 as distracting). Only the three fish groups swim.
 - **Trail:** `ThemeFx` Theme (6) uses `TrailStyle.Signature` (Tide Lines).
 - **Diamonds:** `DiamondTint` gives Theme (6) a bright coral-pink crystal (teal was hard to see on the road) (runtime copy of `Crystal.mat`) and tints the HUD and game-over diamond icons (`GameHud.OnRunStart`). Theme (1) and unlisted themes keep the original purple. Add a row to `Tints`/`Icons` per theme.
-- **Audio:** `Resources/Music/Theme (6).ogg` (ElevenLabs, cinematic flute/harp/strings version, 109.95 BPM, E minor, the whole 94 s song as composed, intro to climax to its natural fade-out, then it repeats from the intro. The user wants the full song, including the rising finale: never cut a loop out of the middle or blend sections together, BeatClock row) and real underwater SFX plus `rushloop.wav` in `Resources/Sfx/Theme (6)`. Theme (6) is in `ThemeSfx.Unpitched`.
+- **Audio:** `Resources/Music/Theme (1..9).ogg` are all mastered to `-16.0 dBFS` RMS (44.1 kHz stereo, zero clipping) as downbeat-aligned seamless bar-multiples with equal-power crossfade loops (`BeatClock` offsets `0f`), played at `bgmSource.volume = 0.62f` (`AudioManager.BgmMixVolume`) so all 81 normalized per-theme SFX in `Resources/Sfx/Theme (1..9)/*.wav` (`GameJuice` mix) sit cleanly above the music.
+- **Splash Scene:** `Assets/Scenes/Splash.unity` (Build Index 0 → loads `GameScene` at Build Index 1) plays the 78-frame Furry Fang flipbook animation (`Assets/Splash/Frames/sheet_0..6.jpg` + `FurryFangAudio.wav`, fallback `FurryFangLogo.jpg`) via `SplashController.cs`, built via `Tools/Splash/Build Splash Scene` (`Assets/Editor/SplashSceneBuilder.cs`).
+- **Store UI Polish:** `Purchase.png` widened to `556×170` (`ShopManager` `buyButton` `582×178`) for spacious `◆ 1000` layout; `ThemeManager.ApplyTheme` switches `ShopTitle` to deep alpine slate (`#24354C`) on Snow (`Theme (2)`) and white elsewhere; `Resources/ShopPreviews/RandomTheme.png` rebuilt from the 5 finalized worlds.
+- **Store Listing Package:** `StoreListing/` (outside `Assets/` to keep builds lean) contains `AppIcon_1024.png`, `AppIcon_512.png`, `FeatureBanner_1024x500.png` (+ `2048x1000`), `Screenshots/Screenshot_01..06_*.png`, `WallRush_Trailer_16x9.mp4`, `WallRush_Trailer_9x16.mp4`, and `StoreCopy.md`.
 
 ---
 

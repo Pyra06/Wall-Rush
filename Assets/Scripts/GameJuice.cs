@@ -221,8 +221,8 @@ public class GameJuice : MonoBehaviour
         Punch(closeCall ? 5f : 3f);
         fovKick = closeCall ? 2.5f : 1.5f;
 
-        ThemeSfx.Note(ThemeSfx.Pass, 0.75f, noteIndex);
-        if (closeCall) ThemeSfx.Note(ThemeSfx.Close, 0.6f, noteIndex + 2);
+        ThemeSfx.Note(ThemeSfx.Pass, 0.85f, noteIndex);
+        if (closeCall) ThemeSfx.Note(ThemeSfx.Close, 0.78f, noteIndex + 2);
         noteIndex = (noteIndex + 1) % (ThemeSfx.ScaleLength + 3); // linger on the top note, then start over
     }
 
@@ -236,8 +236,8 @@ public class GameJuice : MonoBehaviour
         shake = Mathf.Max(shake, 0.045f);
         fovKick = 3f;
         Punch(6f);
-        ThemeSfx.Hit(ThemeSfx.Smash, 0.95f, 0.94f + Mathf.Min(smashCount++, 8) * 0.025f); // each smash a little higher
-        ThemeSfx.Note(ThemeSfx.Pass, 0.45f, 2 + smashCount);
+        ThemeSfx.Hit(ThemeSfx.Smash, 0.98f, 0.94f + Mathf.Min(smashCount++, 8) * 0.025f); // each smash a little higher
+        ThemeSfx.Note(ThemeSfx.Pass, 0.55f, 2 + smashCount);
     }
 
     public void OnDiamond(Vector3 position)
@@ -246,23 +246,23 @@ public class GameJuice : MonoBehaviour
         Punch(2f);
         diamondIndex = Time.time - lastDiamondTime < 0.6f ? diamondIndex + 1 : 0; // a row of diamonds plays a run
         lastDiamondTime = Time.time;
-        ThemeSfx.Note(ThemeSfx.Diamond, 0.6f, 4 + diamondIndex % 7);
+        ThemeSfx.Note(ThemeSfx.Diamond, 0.80f, 4 + diamondIndex % 7);
     }
 
     public void OnMorph()
     {
         Punch(7f);
-        ThemeSfx.Hit(ThemeSfx.Morph, 0.5f, Random.Range(0.97f, 1.04f));
+        ThemeSfx.Hit(ThemeSfx.Morph, 0.72f, Random.Range(0.97f, 1.04f));
     }
 
-    public void OnLaneMove() { ThemeSfx.Hit(ThemeSfx.Move, 0.45f, Random.Range(0.95f, 1.08f)); }
+    public void OnLaneMove() { ThemeSfx.Hit(ThemeSfx.Move, 0.68f, Random.Range(0.95f, 1.08f)); }
 
     public void OnDeath()
     {
         shake = deathShake;
         Burst(sparks, gm.player.position, 50);
         Burst(debrisHole, gm.player.position, 14);
-        ThemeSfx.Hit(ThemeSfx.Death, 0.95f);
+        ThemeSfx.Hit(ThemeSfx.Death, 1.0f);
         ThemeSfx.LoopStop();
         noteIndex = 0;
     }
@@ -270,8 +270,8 @@ public class GameJuice : MonoBehaviour
     public void OnRushStart()
     {
         smashCount = 0;
-        ThemeSfx.Phrase(ThemeSfx.Rush, 0.85f);
-        ThemeSfx.LoopStart(ThemeSfx.RushLoop, 0.55f);
+        ThemeSfx.Phrase(ThemeSfx.Rush, 0.92f);
+        ThemeSfx.LoopStart(ThemeSfx.RushLoop, 0.62f);
         PlayRing(gm.player.position, 8f);
         Burst(sparks, gm.player.position, 50);
         fovKick = 6f;
@@ -385,9 +385,9 @@ public class GameJuice : MonoBehaviour
 
     private void ApplyBodyStyle()
     {
-        face.Attach(bodyRenderer);
-        // Themes (1) & (4): unify TopColor = BottomColor over the whole block so the roof ridge never splits the character into two contrasting halves.
-        // Theme (9) Film Noir: override to sleek pure monochrome obsidian-charcoal (ZERO yellow/cyan/olive, unified top/bottom) with blinding white edges!
+        // Customize slot [0] via bodyRenderer.material FIRST so Unity instantiates the body material
+        // before PlayerFace attaches its live overlay material into slot [1] (calling .material after
+        // Attach would clone slot [1] into a detached copy that never receives _Edges or _Visibility).
         if (bodyRenderer != null && themeFx != null)
         {
             if (themeFx.world == World.Hollow)
@@ -405,6 +405,7 @@ public class GameJuice : MonoBehaviour
                 if (mat.HasProperty(TopColorId) && mat.HasProperty(BottomColorId)) mat.SetColor(TopColorId, mat.GetColor(BottomColorId));
             }
         }
+        face.Attach(bodyRenderer);
     }
 
     private void AnimatePlayer(float dt, bool running, bool rush, float speed01, Color glowColor)

@@ -195,23 +195,25 @@ internal static class NoirKit
             b.FlatBox(new Vector3(px, 2.82f, 0f), Quaternion.identity, new Vector3(0.90f, 0.18f, 0.94f), GraniteMid, MoonCap);
         }
 
-        // CHISELED MULTI-VOUSSOIR POINTED GOTHIC ARCH (10 individual crisp angled ashlar arch stones!)
+        // CHISELED MULTI-VOUSSOIR POINTED GOTHIC ARCH (10 individual crisp angled ashlar arch stones — 100% mirror-symmetric!)
         for (int s = -1; s <= 1; s += 2)
         {
             for (int k = 0; k < 5; k++)
             {
                 float u0 = k / 5f, u1 = (k + 1) / 5f;
-                float um = (u0 + u1) * 0.5f;
-                // Pointed Gothic arch curve sweeping from (s*1.22, 2.98) up to apex (0, 4.46)!
+                // Pointed Gothic arch curve sweeping cleanly from (s*1.22, 2.98) up to apex (0, 4.46)!
                 Vector2 P(float u) => new Vector2(s * 1.22f * Mathf.Cos(u * Mathf.PI * 0.5f),
                                                   2.98f + 1.48f * Mathf.Sin(u * Mathf.PI * 0.5f) + u * 0.16f);
                 Vector2 a = P(u0), c = P(u1), mid = (a + c) * 0.5f;
-                Vector2 dir = (c - a).normalized;
+                // Always orient tangent left-to-right (tVec.x >= 0) so FlatBox's local +Y always points UP & OUTWARD on BOTH sides!
+                Vector2 tVec = (s < 0 ? (c - a) : (a - c)).normalized;
+                Vector2 outN = new Vector2(-tVec.y, tVec.x); // guaranteed outward (+Y) normal on both left & right halves
                 float segLen = Vector2.Distance(a, c) + 0.06f;
-                float ang = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+                float ang = Mathf.Atan2(tVec.y, tVec.x) * Mathf.Rad2Deg;
                 Color cLo = k % 2 == 0 ? StoneDark : GraniteLo;
                 Color cHi = k % 2 == 0 ? GraniteHi : SilverEdge;
-                b.FlatBox(new Vector3(mid.x, mid.y - 0.18f, 0f), Quaternion.Euler(0f, 0f, ang),
+                Vector2 basePt = mid - outN * 0.22f;
+                b.FlatBox(new Vector3(basePt.x, basePt.y, 0f), Quaternion.Euler(0f, 0f, ang),
                     new Vector3(segLen, 0.44f, 0.66f), cLo, cHi);
             }
         }
