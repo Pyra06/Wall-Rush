@@ -138,6 +138,12 @@ public class GameManager : MonoBehaviour
 
     void Start()
     {
+        // Lock a cool, rock-steady 60 FPS on 60Hz/90Hz/120Hz mobile screens and disable unused shadow/probe passes.
+        QualitySettings.vSyncCount = 0;
+        QualitySettings.shadows = ShadowQuality.Disable;
+        QualitySettings.softParticles = false;
+        QualitySettings.realtimeReflectionProbes = false;
+        Time.maximumDeltaTime = 0.05f;
         Application.targetFrameRate = 60;
         gameRunning = false;
     }
@@ -323,7 +329,10 @@ public class GameManager : MonoBehaviour
                 fragment.transform.SetPositionAndRotation(childWall.position + UnityEngine.Random.insideUnitSphere * 0.5f, UnityEngine.Random.rotation);
                 fragment.transform.localScale = size / 20f;
                 fragment.AddComponent<MeshFilter>().sharedMesh = fragmentMesh;
-                fragment.AddComponent<MeshRenderer>().sharedMaterial = sharedMat;
+                var fmr = fragment.AddComponent<MeshRenderer>();
+                fmr.sharedMaterial = sharedMat;
+                fmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                fmr.receiveShadows = false;
 
                 Rigidbody rb = fragment.AddComponent<Rigidbody>();
                 rb.AddExplosionForce(explosionForce, childWall.position, explosionRadius);
@@ -556,8 +565,8 @@ public class GameManager : MonoBehaviour
 
     void TrySpawnStar()
     {
-        // ~20% chance per wall
-        if (UnityEngine.Random.Range(1, 6) == 3)
+        // 25% chance per wall (1 in 4)
+        if (UnityEngine.Random.Range(1, 5) == 2)
         {
             float spawnDelay = CalculateStarSpawnDelay();
             Invoke(nameof(SpawnStar), spawnDelay);
@@ -639,7 +648,8 @@ public class GameManager : MonoBehaviour
         PlayerPrefs.SetInt("StarCount", totalStarCount);
         PlayerPrefs.Save();
 
-        totalStarText.text = totalStarCount.ToString();
+        if (totalStarText != null && totalStarText.gameObject.activeInHierarchy)
+            totalStarText.text = totalStarCount.ToString();
 
         starCount += diamondGain;
         hud.OnDiamond();
@@ -711,31 +721,35 @@ public class GameManager : MonoBehaviour
         CountWall(closeCall, false);
     }
 
+    private int cachedHighScore;
+    private int cachedPreviousBest;
+
     private void CountWall(bool closeCall, bool smashed)
     {
         AudioManager.instance.VibrateShort();
         currentScore++;
-        speedText.text = wallSpeed.ToString();
+        if (speedText != null && speedText.gameObject.activeInHierarchy)
+            speedText.text = wallSpeed.ToString();
         scoringText.text = currentScore.ToString();
 
-        int previousHighScore = PlayerPrefs.GetInt("HighScore", 0);
-        int previousGameBest = PlayerPrefs.GetInt("PreviousGameBest", 0);
-
-        if (currentScore > previousGameBest)
+        if (currentScore > cachedPreviousBest)
         {
+            cachedPreviousBest = currentScore;
             PlayerPrefs.SetInt("PreviousGameBest", currentScore);
         }
 
-        bool beatBestNow = currentScore > previousHighScore && !isBestScore && previousHighScore > 0;
+        bool beatBestNow = currentScore > cachedHighScore && !isBestScore && cachedHighScore > 0;
 
-        if (currentScore > previousHighScore)
+        if (currentScore > cachedHighScore)
         {
+            cachedHighScore = currentScore;
             isBestScore = true;
             PlayerPrefs.SetInt("HighScore", currentScore);
             crownIconGameUi.SetActive(true);
         }
 
-        highScoreText.text = PlayerPrefs.GetInt("HighScore", 0).ToString();
+        if (highScoreText != null && highScoreText.gameObject.activeInHierarchy)
+            highScoreText.text = cachedHighScore.ToString();
 
         if (wallSpeed <= 30f)
             wallSpeed += 0.5f;
@@ -837,8 +851,11 @@ public class GameManager : MonoBehaviour
 
     public async void ResetGame()
     {
-        sideObjectSpawnManager.ClearAllPrefabs();
-        sideObjectSpawnManager.enabled = true;
+        if (sideObjectSpawnManager != null)
+        {
+            sideObjectSpawnManager.ClearAllPrefabs();
+            sideObjectSpawnManager.enabled = sideObjectSpawnManager.spawnSideObjects;
+        }
 
         int gameCount = PlayerPrefs.GetInt("GameCount", 0);
         continueTimes = 0;
@@ -852,7 +869,7 @@ public class GameManager : MonoBehaviour
             rewardedInterstitialEarned = await adManager.ShowRewardedInterstitialAd();
             if (adManager.LastRewardedInterstitialShown)
             {
-                // Reset cadence whether the player watched in full (+10 diamonds) or skipped (0 diamonds)
+                // Reset cadence whether the player watched in full (+20 diamonds) or skipped (0 diamonds)
                 // so skipping an ad never triggers back-to-back ads on the next turn.
                 PlayerPrefs.SetInt("GameCount", 0);
                 PlayerPrefs.Save();
@@ -869,9 +886,11 @@ public class GameManager : MonoBehaviour
 
         runStartHighScore = PlayerPrefs.GetInt("HighScore", 0);
         runStartPreviousBest = PlayerPrefs.GetInt("PreviousGameBest", 0);
-        speedText.text = wallSpeed.ToString();
-        totalStarText.text = PlayerPrefs.GetInt("StarCount", 0).ToString();
-        highScoreText.text = runStartHighScore.ToString(); // was GetString on an int key -> always ""
+        cachedHighScore = runStartHighScore;
+        cachedPreviousBest = runStartPreviousBest;
+        if (speedText != null && speedText.gameObject.activeInHierarchy) speedText.text = wallSpeed.ToString();
+        if (totalStarText != null && totalStarText.gameObject.activeInHierarchy) totalStarText.text = PlayerPrefs.GetInt("StarCount", 0).ToString();
+        if (highScoreText != null && highScoreText.gameObject.activeInHierarchy) highScoreText.text = runStartHighScore.ToString();
         scoringText.text = currentScore.ToString();
         crownIconGameUi.SetActive(false);
 
@@ -889,8 +908,7 @@ public class GameManager : MonoBehaviour
 
         if (rewardedInterstitialEarned)
         {
-            hud.OnDiamond();
-            hud.Callout($"+{AdManager.RewardedInterstitialDiamondBonus} DIAMONDS!", 0.95f);
+            hud.ShowAdReward(AdManager.RewardedInterstitialDiamondBonus);
         }
     }
 

@@ -83,23 +83,28 @@ public sealed class AlienFx
             st.localScale = Vector3.one * sp.scale;
         }
 
-        // 4) Serene, Sparse Rising Alien Emerald Motes (75% cleaner than V4 — pure emerald-mint, ZERO purple dots!)
+        // 4) Serene, Sparse Rising Alien Emerald Motes (WallRushFx additive — crisp sparkle, ZERO sprite box edges!)
+        Shader fxShader = Resources.Load<Shader>("WallRushFx");
         sporeTex = AuroraMoteTexture(64);
-        sporeMat = new Material(Shader.Find("Sprites/Default")) { name = "Alien rising aurora motes", mainTexture = sporeTex };
+        sporeMat = new Material(fxShader) { name = "Alien rising aurora motes", mainTexture = sporeTex };
+        sporeMat.SetColor("_Color", Color.white);
+        sporeMat.SetFloat("_DstBlend", (float)BlendMode.One);
         RisingAuroraMotes(root, "Gentle rising emerald motes",   new Vector3( 0.0f, 0.8f, -24f), new Vector3(12.0f, 3.6f, 44f),  7f, 0.08f, 0.17f);
         RisingAuroraMotes(root, "Left flank rising green motes", new Vector3(-7.0f, 0.6f, -18f), new Vector3( 4.6f, 2.0f, 48f),  5f, 0.10f, 0.21f);
         RisingAuroraMotes(root, "Right flank rising green motes",new Vector3( 7.0f, 0.6f, -18f), new Vector3( 4.6f, 2.0f, 48f),  5f, 0.10f, 0.21f);
 
         // 5) Whisper-Light Outer-Flank Vertical Emerald Aurora Filaments (completely clear of center road & huts!)
         threadTex = FilamentTexture(64);
-        threadMat = new Material(Shader.Find("Sprites/Default")) { name = "Alien aurora filaments", mainTexture = threadTex };
+        threadMat = new Material(fxShader) { name = "Alien aurora filaments", mainTexture = threadTex };
+        threadMat.SetColor("_Color", Color.white);
+        threadMat.SetFloat("_DstBlend", (float)BlendMode.One);
         AuroraFilaments(root, "Left outer aurora wisps",  new Vector3(-7.6f, 0.8f, -18f), new Vector3(4.2f, 2.0f, 44f), 3.2f);
         AuroraFilaments(root, "Right outer aurora wisps", new Vector3( 7.6f, 0.8f, -18f), new Vector3(4.2f, 2.0f, 44f), 3.2f);
 
         // 6) Horizon Valley Mist & Live Spaceship Landing Downwash Wind-Burst (seamlessly hides the land/background division!)
         downwashMat = new Material(shader) { name = "Alien UFO downwash fog & wind burst" };
         downwashMat.SetFloat("_Mode", 4f);
-        downwashMat.SetFloat("_Strength", 0.76f);
+        downwashMat.SetFloat("_Strength", 0.74f);
         downwashMat.SetColor("_Tint", ThemeFx.RGB(0x2cf280));
         downwashMat.SetColor("_Accent", ThemeFx.RGB(0x5effa8));
         downwashMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
@@ -109,46 +114,52 @@ public sealed class AlienFx
         Transform dwTr = GameJuice.NewMesh("UFO landing downwash fog", root, downwashMesh, downwashMat, 5).transform;
         dwTr.localPosition = new Vector3(0f, 0.65f, 16.4f);
 
-        // Soft volumetric horizontal wind-gust mist puffs sweeping outward left & right along the horizon seam!
-        mistTex = SoftMistTexture(64);
-        mistPuffMat = new Material(Shader.Find("Sprites/Default")) { name = "Alien horizon wind-burst mist", mainTexture = mistTex };
+        // Ultra-feathered strictly-circular mist wisps using WallRushFx (zero alpha well before quad borders -> ZERO card edges!)
+        mistTex = SoftMistTexture(128);
+        mistPuffMat = new Material(fxShader) { name = "Alien horizon wind-burst mist", mainTexture = mistTex };
+        mistPuffMat.SetColor("_Color", Color.white);
+        mistPuffMat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
         HorizonWindMist(root, "UFO downwash wind left",  -1f);
         HorizonWindMist(root, "UFO downwash wind right",  1f);
     }
 
     private void HorizonWindMist(Transform root, string name, float dirSign)
     {
-        ParticleSystem ps = GameJuice.NewParticles(name, root, mistPuffMat, 5, 36, 3.6f, 0f, 3.8f);
-        ps.transform.position = new Vector3(dirSign * 1.4f, -0.15f, 14.8f);
+        ParticleSystem ps = GameJuice.NewParticles(name, root, mistPuffMat, 5, 28, 3.6f, 0f, 3.2f);
+        ps.transform.position = new Vector3(dirSign * 1.2f, -0.05f, 14.8f);
         var main = ps.main;
         main.simulationSpace = ParticleSystemSimulationSpace.Local;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(2.2f, 3.4f);
-        main.startSize = new ParticleSystem.MinMaxCurve(2.4f, 4.4f);
+        main.startLifetime = new ParticleSystem.MinMaxCurve(2.4f, 3.6f);
+        main.startSize = new ParticleSystem.MinMaxCurve(1.8f, 3.1f);
         main.startSpeed = 0f;
         main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-        Color cLo = ThemeFx.RGB(0x145842); cLo.a = 0.20f;
-        Color cHi = ThemeFx.RGB(0x2ee882); cHi.a = 0.16f;
+        Color cLo = ThemeFx.RGB(0x145842); cLo.a = 0.11f;
+        Color cHi = ThemeFx.RGB(0x2ee882); cHi.a = 0.09f;
         main.startColor = new ParticleSystem.MinMaxGradient(cLo, cHi);
         main.prewarm = true;
 
         var shape = ps.shape;
         shape.enabled = true;
         shape.shapeType = ParticleSystemShapeType.Box;
-        shape.scale = new Vector3(3.2f, 0.65f, 1.4f);
+        shape.scale = new Vector3(3.8f, 0.85f, 1.8f);
 
         var emission = ps.emission;
-        emission.rateOverTime = 5.5f;
+        emission.rateOverTime = 4.2f;
 
         var vel = ps.velocityOverLifetime;
         vel.enabled = true;
         vel.space = ParticleSystemSimulationSpace.Local;
-        vel.x = new ParticleSystem.MinMaxCurve(dirSign * 2.2f, dirSign * 4.8f); // sweeps smoothly outward left/right!
-        vel.y = new ParticleSystem.MinMaxCurve(0.08f, 0.42f);
+        vel.x = new ParticleSystem.MinMaxCurve(dirSign * 1.6f, dirSign * 3.4f);
+        vel.y = new ParticleSystem.MinMaxCurve(0.08f, 0.36f);
         vel.z = new ParticleSystem.MinMaxCurve(-0.2f, 0.2f);
+
+        var rot = ps.rotationOverLifetime;
+        rot.enabled = true;
+        rot.z = new ParticleSystem.MinMaxCurve(-0.22f, 0.22f);
 
         var sol = ps.sizeOverLifetime;
         sol.enabled = true;
-        sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.55f), new Keyframe(0.55f, 1.15f), new Keyframe(1f, 1.55f)));
+        sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.65f), new Keyframe(0.55f, 1.12f), new Keyframe(1f, 1.32f)));
 
         ApplySoftFade(ps);
         ps.Play();
@@ -313,9 +324,13 @@ public sealed class AlienFx
             for (int x = 0; x < size; x++)
             {
                 float u = (x - half) / half, v = (y - half) / half;
-                float r2 = u * u + v * v * 1.45f; // slightly horizontally stretched billowing fog puff
-                float soft = Mathf.Exp(-3.6f * r2) * Mathf.Clamp01((1f - Mathf.Sqrt(u * u + v * v)) * 2.4f);
-                px[y * size + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(soft) * 255f));
+                float r = Mathf.Sqrt(u * u + v * v);
+                // Strictly reaches 0.000 alpha by r = 0.76 with C2 smooth falloff -> outer 24% is pure transparent!
+                float mask = 1f - Mathf.Clamp01((r - 0.04f) / 0.72f);
+                float quintic = mask * mask * mask * (mask * (mask * 6f - 15f) + 10f);
+                float soft = Mathf.Exp(-3.2f * r * r) * quintic;
+                byte a = r >= 0.76f ? (byte)0 : (byte)(Mathf.Clamp01(soft) * 255f);
+                px[y * size + x] = new Color32(255, 255, 255, a);
             }
         tex.SetPixels32(px);
         tex.Apply(false, true);

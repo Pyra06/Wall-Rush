@@ -53,19 +53,24 @@ Shader "WallRush/Alien Atmosphere"
                 return frac(p);
             }
 
-            float hash21(float2 p)
+            // C-infinity smooth organic wave noise: ZERO floor(), ZERO frac(), ZERO integer lattice ->
+            // completely eliminates mobile Vulkan/Adreno rectangular smoke cards and grid blocks!
+            float smoothWave(float2 p)
             {
-                p = frac(p * float2(123.34, 456.21));
-                p += dot(p, p + 45.32);
-                return frac(p.x * p.y);
+                float a = sin(p.x * 1.13 + sin(p.y * 0.87 + 0.6)) * cos(p.y * 1.07 + cos(p.x * 0.79 - 0.4));
+                float b = sin((p.x * 0.80 - p.y * 0.60) * 1.41 + 1.7) * cos((p.x * 0.60 + p.y * 0.80) * 1.33 - 1.1);
+                return 0.5 + 0.30 * a + 0.20 * b;
             }
 
-            float vnoise(float2 p)
+            float organicFbm(float2 p)
             {
-                float2 i = floor(p), f = frac(p);
-                f = f * f * (3.0 - 2.0 * f);
-                return lerp(lerp(hash21(i), hash21(i + float2(1, 0)), f.x),
-                            lerp(hash21(i + float2(0, 1)), hash21(i + float2(1, 1)), f.x), f.y);
+                const float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
+                float s = smoothWave(p) * 0.55;
+                p = mul(rot, p) * 1.94 + float2(3.1, 1.7);
+                s += smoothWave(p) * 0.29;
+                p = mul(rot, p) * 2.05 + float2(1.9, 4.3);
+                s += smoothWave(p) * 0.16;
+                return saturate(s);
             }
 
             v2f vert(float4 v : POSITION, float2 uv : TEXCOORD0, float3 n : NORMAL)
@@ -81,51 +86,52 @@ Shader "WallRush/Alien Atmosphere"
 
             half4 frag(v2f i) : SV_Target
             {
-                // Mode 3: Living 3D Pleated Canyon Aurora Borealis Curtains rippling right through the alien atmosphere!
-                // Mode 4: Horizon Valley Fog Bank + Live Spaceship Landing Downwash Wind-Burst Shockwaves (hides horizon gap seamlessly!)
+                // Mode 4: Silky C-Infinity Horizon Valley Mist & Live Spaceship Landing Downwash (ZERO rectangular cards!)
                 if (_Mode > 3.5)
                 {
                     float2 uv = i.uv;
                     float t = _Time.y;
-                    // Smooth horizontal & vertical soft envelope -> ZERO hard quad border lines ever!
-                    float edgeX = smoothstep(0.0, 0.16, uv.x) * (1.0 - smoothstep(0.84, 1.0, uv.x));
-                    float baseFade = smoothstep(0.0, 0.22, uv.y);
-                    float topFade  = 1.0 - smoothstep(0.46, 0.98, uv.y);
+                    // Generous feathered quad borders so edges are 100% invisible
+                    float edgeX = smoothstep(0.04, 0.24, uv.x) * (1.0 - smoothstep(0.76, 0.96, uv.x));
+                    float baseFade = smoothstep(0.03, 0.30, uv.y);
+                    float topFade  = 1.0 - smoothstep(0.38, 0.92, uv.y);
 
                     // 1) Continuous silky drifting emerald-obsidian valley fog hugging the horizon seam
-                    float fogDrift1 = vnoise(float2(uv.x * 9.5 + t * 0.14, uv.y * 4.2 - t * 0.08));
-                    float fogDrift2 = vnoise(float2(uv.x * 18.0 - t * 0.22, uv.y * 7.5 + 3.1));
-                    float fogCloud  = (0.48 + 0.52 * fogDrift1) * (0.65 + 0.35 * fogDrift2);
-                    float seamBand  = baseFade * (1.0 - smoothstep(0.32, 0.78, uv.y)) * fogCloud;
+                    float2 fUV = float2(uv.x * 14.0 + t * 0.22, uv.y * 6.5 - t * 0.12);
+                    float fogDrift1 = organicFbm(fUV);
+                    float fogDrift2 = organicFbm(float2(uv.x * 22.0 - t * 0.30, uv.y * 10.0 + 3.1) + (fogDrift1 - 0.5) * 1.1);
+                    float fogCloud  = (0.50 + 0.50 * fogDrift1) * (0.68 + 0.32 * fogDrift2);
+                    float seamBand  = baseFade * (1.0 - smoothstep(0.32, 0.76, uv.y)) * fogCloud;
 
-                    // 2) Live Spaceship Tractor-Beam Landing Downwash Plume & Radial Outward Wind-Burst Waves!
-                    //    Tracks _BeamX live as the Mothership sweeps left & right across the horizon!
+                    // 2) Live Spaceship Tractor-Beam Landing Downwash Plume & Smooth Radial Outward Mist Waves!
                     float beamU = 0.5 + _BeamX * 0.125;
                     float dx = uv.x - beamU;
-                    float adx = abs(dx);
-                    float sgn = dx >= 0.0 ? 1.0 : -1.0;
+                    // Smooth radial distance avoids any sharp vertical kink directly under the UFO beam
+                    float adx = sqrt(dx * dx + 0.0012);
 
-                    // Pressurized mist billowing OUTWARD left & right away from the touchdown point!
-                    float outFlow1 = vnoise(float2(adx * 22.0 - t * 1.45, uv.y * 6.5 - t * 0.24));
-                    float outFlow2 = vnoise(float2(adx * 36.0 - t * 2.10, uv.y * 11.0 + 1.7));
-                    float plumeEnv = exp(-adx * adx * 42.0) * smoothstep(0.02, 0.26, uv.y) * topFade;
-                    float downwash = plumeEnv * (0.42 + 0.58 * outFlow1) * (0.62 + 0.38 * outFlow2);
+                    // Silky domain-warped mist billowing smoothly outward left & right away from the touchdown point
+                    float2 flowP = float2(adx * 24.0 - t * 1.85, uv.y * 8.5 - t * 0.32);
+                    float warp = (organicFbm(flowP * 0.65 + float2(2.3, 1.1)) - 0.5) * 1.45;
+                    float outFlow1 = organicFbm(flowP + float2(warp, warp * 0.65));
+                    float outFlow2 = smoothWave(float2(adx * 34.0 - t * 2.55, uv.y * 12.0 + 1.7) + warp);
+                    float plumeEnv = exp(-dx * dx * 40.0) * smoothstep(0.03, 0.28, uv.y) * topFade;
+                    float downwash = plumeEnv * (0.46 + 0.54 * outFlow1) * (0.68 + 0.32 * outFlow2);
 
-                    // Concentric expanding ground-skimming wind-burst shockwave crests racing outward from the landing beam!
-                    float wavePhase = frac(adx * 5.2 - t * 0.52);
-                    float burstCrest = exp(-pow((wavePhase - 0.32) * 7.5, 2.0)) * smoothstep(0.01, 0.05, adx) * exp(-adx * 6.5);
-                    float burstY = exp(-pow((uv.y - 0.24 - adx * 0.28) * 6.0, 2.0));
-                    float windBurst = burstCrest * burstY * (0.55 + 0.45 * outFlow1);
+                    // Smooth, soft expanding ground-skimming wind-burst mist ripples racing outward from the beam
+                    float wavePhase = 0.5 + 0.5 * sin(adx * 28.0 - t * 3.1 + warp * 1.6);
+                    float burstCrest = pow(wavePhase, 2.2) * smoothstep(0.015, 0.075, adx) * exp(-adx * 6.8);
+                    float burstY = exp(-pow((uv.y - 0.28 - adx * 0.24) * 5.2, 2.0)) * baseFade * topFade;
+                    float windBurst = burstCrest * burstY * (0.55 + 0.45 * outFlow1) * 0.75;
 
                     // Soft luminous center touchdown hotspot where the emerald beam strikes the valley mist
-                    float touchdown = exp(-adx * adx * 95.0) * exp(-pow((uv.y - 0.22) * 5.0, 2.0));
+                    float touchdown = exp(-dx * dx * 90.0) * exp(-pow((uv.y - 0.26) * 4.8, 2.0)) * baseFade * topFade;
 
                     half3 fogCol   = lerp(half3(0.04, 0.22, 0.17), _Tint.rgb * 0.52, fogDrift1 * 0.55);
                     half3 plumeCol = lerp(_Tint.rgb * 0.85, _Accent.rgb, smoothstep(0.0, 0.55, uv.y) * 0.55);
                     half3 col = fogCol * seamBand * 0.72
-                              + plumeCol * (downwash * 0.92 + windBurst * 1.15)
-                              + half3(0.76, 1.0, 0.90) * touchdown * 0.58;
-                    half alpha = (seamBand * 0.64 + downwash * 0.72 + windBurst * 0.68 + touchdown * 0.52) * edgeX * _Strength * (0.94 + 0.08 * _Beat);
+                              + plumeCol * (downwash * 0.90 + windBurst * 1.05)
+                              + half3(0.76, 1.0, 0.90) * touchdown * 0.54;
+                    half alpha = (seamBand * 0.62 + downwash * 0.70 + windBurst * 0.58 + touchdown * 0.50) * edgeX * _Strength * (0.94 + 0.08 * _Beat);
                     return half4(col, saturate(alpha));
                 }
 
@@ -144,7 +150,7 @@ Shader "WallRush/Alien Atmosphere"
                     float drape = smoothstep(-0.04, 0.14, d) * exp(-max(0.0, d) * 3.4) * smoothstep(0.0, 0.28, uv.y) * (1.0 - smoothstep(0.82, 1.0, uv.y));
 
                     float pleats = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uv.x * 20.0 + sin(uv.x * 5.5 + t * 0.50 + seed) * 2.0 - t * 1.05), 1.8);
-                    float shimmer = 0.62 + 0.38 * vnoise(float2(uv.x * 9.0 - t * 0.22, uv.y * 4.5 - t * 0.36));
+                    float shimmer = 0.62 + 0.38 * organicFbm(float2(uv.x * 10.0 - t * 0.28, uv.y * 5.5 - t * 0.42));
 
                     // Pure Alien Emerald-Green -> Electric Mint -> Luminous Aqua-Teal (ZERO purple!)
                     half3 col = lerp(_Tint.rgb, _Accent.rgb, smoothstep(0.02, 0.28, d));
@@ -169,8 +175,8 @@ Shader "WallRush/Alien Atmosphere"
 
                     float ringPhase = v * 3.6 - t * 1.08;
                     float rings = pow(0.5 + 0.5 * sin(ringPhase * 6.2831853), 3.0) * 0.22;
-                    float rayNoise = vnoise(float2(u * 13.0 + sin(v * 2.8 + t * 0.40) * 0.34, v * 2.8 - t * 0.95));
-                    float rays = smoothstep(0.28, 0.86, rayNoise) * 0.44;
+                    float rayNoise = smoothWave(float2(u * 18.84955 + sin(v * 2.8 + t * 0.40) * 0.45, v * 4.2 - t * 1.25));
+                    float rays = smoothstep(0.26, 0.86, rayNoise) * 0.44;
 
                     float edgeSoft = smoothstep(0.68, 0.14, ndv);
                     half3 col = lerp(_Tint.rgb, _Accent.rgb, saturate(edgeSoft * 0.38));
@@ -195,9 +201,9 @@ Shader "WallRush/Alien Atmosphere"
                 half horizonGlow = smoothstep(-16.0, 10.5, w.z) * exp(-dxBeam * dxBeam * 0.22) * 0.82;
 
                 // 2) Flowing Emerald-Green & Aqua Aurora Borealis sheen reflecting softly across the obsidian road!
-                float zFlow = (w.z + _Travel * 0.42) * 0.075;
-                float n1 = vnoise(float2(w.x * 0.42 + sin(zFlow * 1.4 + t * 0.35) * 0.65, zFlow));
-                float n2 = vnoise(float2(w.x * 0.68 - cos(zFlow * 1.1 - t * 0.28) * 0.55, zFlow * 1.35 + 4.1));
+                float zFlow = (w.z + _Travel * 0.42) * 0.095;
+                float n1 = organicFbm(float2(w.x * 0.55 + sin(zFlow * 1.4 + t * 0.35) * 0.65, zFlow));
+                float n2 = organicFbm(float2(w.x * 0.88 - cos(zFlow * 1.1 - t * 0.28) * 0.55, zFlow * 1.35 + 4.1));
                 half centerRoad = exp(-w.x * w.x * 0.14);
                 half auroraGreen  = smoothstep(0.42, 0.84, n1) * centerRoad * 0.70;
                 half auroraViolet = smoothstep(0.56, 0.92, n2) * centerRoad * 0.32;

@@ -87,12 +87,13 @@ public partial class PlayerTrail
             case TrailStyle.Starlight: Starlight(); break;
             default: TwinLines(); break;
         }
-        mesh.Clear();
+        // Keep existing vertex layout allocated and use tight O(1) bounds instead of rescanning every vertex each frame.
+        mesh.Clear(true);
         mesh.SetVertices(verts);
         mesh.SetColors(colors);
         mesh.SetUVs(0, uvs);
         mesh.SetTriangles(tris, 0);
-        mesh.RecalculateBounds();
+        mesh.bounds = new Bounds(origin, new Vector3(4f, 4f, 18f));
     }
 
     // ---------- Styles ----------

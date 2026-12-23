@@ -18,7 +18,7 @@ public class FeverSystem : MonoBehaviour
     [Header("Rush")]
     public float duration = 5f;
     public float rushSpeed = 45f;      // actual speed while rushing (never slower than 1.25x the current speed)
-    public int diamondsPerRush = 8;    // bonus diamonds per rush (was 28: rush was most of a run's income, themes unlocked in a day)
+    public int diamondsPerRush = 10;   // bonus diamonds per rush (balanced with 25% track spawns & +20 interstitial)
     public float diamondSpacing = 14f; // world units between them
 
     /// <summary>Walls further away than this when the rush ends leave the player a normal reaction time.</summary>

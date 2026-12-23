@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using LeTai.Asset.TranslucentImage;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -37,6 +38,8 @@ public class GameJuice : MonoBehaviour
     private FeverSystem fever;
     private Camera cam;
     private CameraFollow camFollow;
+    private TranslucentImageSource blurSource;
+    private TranslucentImage[] blurImages;
     private float baseFov;
 
     [Header("Player look")]
@@ -84,8 +87,44 @@ public class GameJuice : MonoBehaviour
         {
             baseFov = cam.fieldOfView;
             camFollow = cam.GetComponent<CameraFollow>();
+            // Mobile GPU optimization: WallRush uses zero HDR post-processing or MSAA, so disabling them
+            // cuts mobile framebuffer bandwidth in half and preserves native tile-based GPU fast paths.
+            cam.allowHDR = false;
+            cam.allowMSAA = false;
+            blurSource = cam.GetComponent<TranslucentImageSource>();
+            if (blurSource != null)
+            {
+                // Downsample 2 (1/4x1/4 res = 16x fewer blur pixels) + 24Hz cap looks identical for frosted UI
+                blurSource.Downsample = 2;
+                blurSource.MaxUpdateRate = 24f;
+            }
         }
         Build();
+    }
+
+    private void Start()
+    {
+        // Cache every TranslucentImage once so LateUpdate can disable TranslucentImageSource completely
+        // during active gameplay (avoids full-screen offscreen RenderTexture + Graphics.Blit every frame!).
+        blurImages = FindObjectsByType<TranslucentImage>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        SyncBlurSource();
+    }
+
+    private void SyncBlurSource()
+    {
+        if (blurSource == null || blurImages == null) return;
+        bool needed = false;
+        for (int i = 0; i < blurImages.Length; i++)
+        {
+            TranslucentImage ti = blurImages[i];
+            if (ti != null && ti.isActiveAndEnabled && ti.gameObject.activeInHierarchy && ti.color.a > 0.01f)
+            {
+                needed = true;
+                break;
+            }
+        }
+        if (blurSource.enabled != needed)
+            blurSource.enabled = needed;
     }
 
     private void OnDestroy()
@@ -342,6 +381,8 @@ public class GameJuice : MonoBehaviour
 
     private void LateUpdate()
     {
+        SyncBlurSource();
+
         float dt = Time.deltaTime;
         bool running = gm.gameRunning;
         bool rush = fever.Active;

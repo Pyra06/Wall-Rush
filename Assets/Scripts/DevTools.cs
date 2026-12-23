@@ -11,7 +11,7 @@ using UnityEngine.UI;
 /// <summary>
 /// Developer Mode runtime gate + Editor testing helpers for WallRush.
 /// - In player builds (including Release APKs): Developer Mode starts OFF by default.
-///   Only tapping the "SETTINGS" title 7 times rapidly and entering the secret 4-digit PIN
+///   Only tapping the "SETTINGS" title 20 times rapidly and entering the secret 4-digit PIN
 ///   toggles Developer Mode ON / OFF (awarding 1,000 diamonds per diamond collected when ON).
 ///   The PIN is verified against a salted SHA-256 hash and is never stored in plaintext.
 /// - All extra Unity Editor convenience cheats (diamonds, unlocks, 1-gem test pricing, resets)
@@ -173,13 +173,13 @@ public static class DevTools
 
 /// <summary>
 /// Discreet in-game Developer Mode gate active across all builds (including Splash -> GameScene flow):
-/// tap the "SETTINGS" title 7 times rapidly inside SettingsPopUp to open a 4-digit PIN keypad that
+/// tap the "SETTINGS" title 20 times rapidly inside SettingsPopUp to open a 4-digit PIN keypad that
 /// toggles Developer Mode (+1,000 diamonds per diamond collected) ON or OFF.
 /// </summary>
 public sealed class DevModePinGate : MonoBehaviour
 {
-    private const int   RequiredTaps      = 7;
-    private const float MaxTapGapSeconds  = 1.2f;
+    private const int   RequiredTaps      = 20;
+    private const float MaxTapGapSeconds  = 1.5f;
     private const int   PinLength         = 4;
 
     private static readonly Color DotEmptyColor  = new Color(0.32f, 0.37f, 0.48f, 1f);

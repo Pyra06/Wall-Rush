@@ -54,32 +54,36 @@ Shader "WallRush/Noir Atmosphere"
 
             float hash21(float2 p)
             {
-                p = frac(p * float2(127.1, 311.7));
-                p += dot(p, p + 41.3);
+                p = frac(p * float2(0.3183099, 0.3678794) + 0.1);
+                p += dot(p, p.yx + 19.19);
                 return frac(p.x * p.y);
             }
 
-            float vnoise(float2 p)
+            // C-infinity smooth organic wave noise: ZERO floor(), ZERO frac(), ZERO integer lattice ->
+            // mathematically immune to mobile Vulkan/Adreno/Mali blocky grid artifacts and Mach-band seams!
+            float smoothWave(float2 p)
             {
-                float2 i = floor(p), f = frac(p);
-                f = f * f * (3.0 - 2.0 * f);
-                return lerp(lerp(hash21(i), hash21(i + float2(1, 0)), f.x),
-                            lerp(hash21(i + float2(0, 1)), hash21(i + float2(1, 1)), f.x), f.y);
+                float a = sin(p.x * 1.13 + sin(p.y * 0.87 + 0.6)) * cos(p.y * 1.07 + cos(p.x * 0.79 - 0.4));
+                float b = sin((p.x * 0.80 - p.y * 0.60) * 1.41 + 1.7) * cos((p.x * 0.60 + p.y * 0.80) * 1.33 - 1.1);
+                return 0.5 + 0.30 * a + 0.20 * b;
             }
 
-            float fbm(float2 p)
+            float organicFbm(float2 p)
             {
-                float s = 0.0;
-                s += vnoise(p) * 0.54;
-                s += vnoise(p * 2.08 + float2(3.7, 1.9)) * 0.28;
-                s += vnoise(p * 4.35 + float2(8.1, 5.4)) * 0.18;
-                return s;
+                const float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
+                float s = smoothWave(p) * 0.54;
+                p = mul(rot, p) * 1.92 + float2(3.1, 1.7);
+                s += smoothWave(p) * 0.28;
+                p = mul(rot, p) * 2.04 + float2(1.9, 4.3);
+                s += smoothWave(p) * 0.145;
+                p = mul(rot, p) * 2.11 + float2(5.2, 2.6);
+                s += smoothWave(p) * 0.07;
+                return saturate(s / 1.035);
             }
 
             float jnoise(float x, float seed)
             {
-                float i = floor(x), f = frac(x);
-                return lerp(hash21(float2(i, seed)), hash21(float2(i + 1.0, seed)), f);
+                return 0.5 + 0.32 * sin(x * 1.7 + seed * 2.3) + 0.18 * cos(x * 3.1 - seed * 1.4);
             }
 
             v2f vert(float4 v : POSITION, float2 uv : TEXCOORD0, float4 data : TEXCOORD1, half4 color : COLOR)
@@ -127,36 +131,42 @@ Shader "WallRush/Noir Atmosphere"
             {
                 float t = _Time.y;
 
-                // Mode 9: Seamless Full-Sky Stylized Film-Noir Drifting Storm Clouds (NO tight sprite box clipping EVER!)
+                // Mode 9: Seamless Full-Sky Silky C-Infinity Film-Noir Storm Clouds (ZERO grid blocks, ZERO Moon cut line!)
                 if (_Mode > 8.5)
                 {
                     float2 uv = i.uv;
-                    // Smooth horizontal & vertical edge fade so clouds never hit quad boundaries
-                    float vertMask = smoothstep(0.10, 0.34, uv.y) * (1.0 - smoothstep(0.86, 1.00, uv.y));
+                    // Generous smooth vertical envelope well above even 21:9 + RUSH FOV (screen top is uv.y <= 0.54)
+                    float vertMask = smoothstep(0.05, 0.20, uv.y) * (1.0 - smoothstep(0.86, 1.00, uv.y));
                     if (vertMask < 0.004) return half4(0, 0, 0, 0);
 
-                    // Layer A: Rich dramatic brooding Gothic storm cloud banks drifting smoothly across the Moon & entire sky!
-                    float2 pA = float2(uv.x * 7.5 - t * 0.048, uv.y * 3.8);
-                    float wA = fbm(pA + float2(fbm(pA * 0.9 + float2(1.4, 2.7)) * 0.65, 0.0));
-                    float bandA = smoothstep(0.42, 0.72, wA) * (0.72 + 0.28 * smoothstep(0.38, 0.88, uv.y));
+                    // 2D domain-warped organic storm clouds (warped smoothly in BOTH X and Y — ZERO horizontal lines!)
+                    float2 pA = float2(uv.x * 16.0 - t * 0.095, uv.y * 14.0);
+                    float2 warpA = float2(
+                        organicFbm(pA * 0.72 + float2(1.4, 2.7)) - 0.5,
+                        organicFbm(pA * 0.72 + float2(5.1, 1.3)) - 0.5
+                    );
+                    float wA = organicFbm(pA + warpA * float2(1.65, 1.40));
+                    float bandA = smoothstep(0.45, 0.75, wA);
 
-                    // Layer B: Faster low tattered silver-charcoal wisps drifting smoothly across the Moon's face!
-                    float2 pB = float2(uv.x * 12.0 - t * 0.088 + 4.2, uv.y * 6.0 + 1.3);
-                    float wB = fbm(pB);
-                    float bandB = smoothstep(0.50, 0.78, wB) * smoothstep(0.24, 0.50, uv.y) * 0.70;
+                    // Faster upper misty wisps drifting gracefully across the storm sky
+                    float2 pB = float2(uv.x * 24.0 - t * 0.165 + 4.2, uv.y * 20.0 + 1.3);
+                    float wB = organicFbm(pB + float2(warpA.y * 0.90, warpA.x * 0.80));
+                    float bandB = smoothstep(0.51, 0.79, wB) * 0.64;
 
-                    float cloudA = saturate(max(bandA * 0.84, bandB * 0.68)) * vertMask;
+                    // Exact Full Moon center on cloudMesh (yBot=45, yTop=700, z=916 -> uv=(0.500, 0.290)):
+                    // Gently thin clouds directly over the luminous Moon face so delicate silver wisps pass over
+                    // without ever cutting the Moon in half or dimming it into a flat grey block!
+                    float2 dm = float2((uv.x - 0.500) * 2.6, (uv.y - 0.290) * 1.6);
+                    float nearMoon = exp(-dot(dm, dm) * 16.0);
+                    float moonClear = lerp(1.0, 0.42, nearMoon);
+
+                    float cloudA = saturate(max(bandA * 0.78, bandB * 0.62)) * vertMask * moonClear;
                     if (cloudA < 0.005) return half4(0, 0, 0, 0);
 
-                    // Silver moonlight rim-lighting illuminating the thin wispy edges of clouds passing near the Full Moon!
-                    float2 dm = float2((uv.x - 0.502) * 3.2, uv.y - 0.72);
-                    float nearMoon = exp(-dot(dm, dm) * 4.2);
-                    float thinRim = smoothstep(0.18, 0.55, cloudA) * (1.0 - smoothstep(0.55, 0.92, cloudA));
-
-                    // Deep brooding charcoal storm cores (#121212) with soft silver-lit edges near the Moon
+                    float thinRim = smoothstep(0.14, 0.48, cloudA) * (1.0 - smoothstep(0.48, 0.86, cloudA));
                     half baseG = lerp(0.24, 0.09, smoothstep(0.18, 0.78, bandA));
-                    half moonEdge = (nearMoon * 0.30 + thinRim * nearMoon * 0.26);
-                    half g = saturate(baseG + moonEdge + _Beat * 0.03);
+                    half moonEdge = (nearMoon * 0.32 + thinRim * nearMoon * 0.24);
+                    half g = saturate(baseG + moonEdge + _Beat * 0.025);
                     return half4(g, g, g, saturate(cloudA * _Strength));
                 }
 
@@ -175,8 +185,8 @@ Shader "WallRush/Noir Atmosphere"
                     float breath = 0.96 + 0.04 * sin(t * 1.1);
                     float moonHalo = (exp(-r2 * 10.5) * 0.34 + exp(-r2 * 3.0) * 0.22 + exp(-r2 * 0.95) * 0.08) * breath;
 
-                    // Subtle drifting smoky depth behind everything
-                    float skySmoke = (fbm(float2(uv.x * 5.2 - t * 0.024, uv.y * 3.0)) - 0.48) * 0.08 * smoothstep(0.14, 0.72, uv.y);
+                    // Subtle drifting smoky depth behind everything (smooth C-infinity wave FBM)
+                    float skySmoke = (organicFbm(float2(uv.x * 11.0 - t * 0.055, uv.y * 6.5)) - 0.48) * 0.07 * smoothstep(0.14, 0.72, uv.y);
 
                     half g = saturate(zenith + horizMist + moonHalo + skySmoke);
                     return half4(g, g, g, 1.0);
@@ -203,8 +213,8 @@ Shader "WallRush/Noir Atmosphere"
                     float cloudV = lerp(0.48, 0.74, hash21(float2(cid, 8.1)));
 
                     float2 dCloud = float2((uv.x - strikeU) * 2.8, uv.y - cloudV);
-                    float cloudNoise = 0.64 + 0.36 * vnoise(float2(uv.x * 14.0 + cid * 2.7, uv.y * 7.5));
-                    float skyClip = smoothstep(0.18, 0.32, uv.y) * (1.0 - smoothstep(0.90, 1.0, uv.y));
+                    float cloudNoise = 0.64 + 0.36 * organicFbm(float2(uv.x * 16.0 + cid * 2.7, uv.y * 10.5));
+                    float skyClip = smoothstep(0.14, 0.28, uv.y) * (1.0 - smoothstep(0.88, 1.0, uv.y));
 
                     float sheetCore = exp(-dot(dCloud * float2(1.15, 1.9), dCloud * float2(1.15, 1.9)) * 3.0);
                     float sheetWide = exp(-dot(dCloud * float2(0.65, 1.2), dCloud * float2(0.65, 1.2)) * 1.15) * 0.42;
@@ -308,11 +318,11 @@ Shader "WallRush/Noir Atmosphere"
                 if (dist < 0.004) return half4(0, 0, 0, 0);
 
                 // 1) Delicate soft silver-moonlight wet curb mist strictly kissing the outer gutters (|x| > 2.38)
-                float curbWisp = 0.72 + 0.28 * vnoise(float2(x * 1.6, z * 0.26));
+                float curbWisp = 0.72 + 0.28 * smoothWave(float2(x * 2.4, z * 0.42));
                 float curbSheen = smoothstep(2.38, 3.12, ax) * curbWisp * 0.16;
 
                 // 2) Very gentle subtle longitudinal moonlight sheen down the rain-damp center obsidian asphalt (ZERO O-rings / circles!)
-                float softRoad = exp(-x * x * 0.52) * (0.048 + 0.022 * vnoise(float2(x * 0.9, z * 0.18)));
+                float softRoad = exp(-x * x * 0.52) * (0.048 + 0.022 * smoothWave(float2(x * 1.4, z * 0.28)));
 
                 half g = 0.84;
                 half alpha = saturate((curbSheen + softRoad) * _Strength * dist);

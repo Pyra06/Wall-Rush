@@ -34,7 +34,7 @@ Material:
     - _BUILTIN_QueueControl: 0
     - _BUILTIN_QueueOffset: 0
     - _ClipingValue: 0
-    - _CutOffHeight: -40
+    - _CutOffHeight: -44.859386
     - _EdgeWidth: 0.35
     - _Immortality: 0
     - _Metallic: 0

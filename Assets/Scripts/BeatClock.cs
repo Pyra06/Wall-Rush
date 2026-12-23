@@ -34,6 +34,8 @@ public static class BeatClock
 
     private static AudioClip cachedClip;
     private static Track track = Unknown;
+    private static int pulseFrame = -1;
+    private static float cachedPulse;
 
     public static float SecondsPerBeat => 60f / track.bpm;
     /// <summary>Semitones from C to the key of the current song.</summary>
@@ -50,8 +52,21 @@ public static class BeatClock
         }
     }
 
-    /// <summary>1 on every beat, then falls quickly to 0.</summary>
-    public static float Pulse { get { float p = Mathf.Repeat(Beats, 1f); return (1f - p) * (1f - p) * (1f - p); } }
+    /// <summary>1 on every beat, then falls quickly to 0. Cached once per frame.</summary>
+    public static float Pulse
+    {
+        get
+        {
+            int f = Time.frameCount;
+            if (f != pulseFrame)
+            {
+                pulseFrame = f;
+                float p = Mathf.Repeat(Beats, 1f);
+                cachedPulse = (1f - p) * (1f - p) * (1f - p);
+            }
+            return cachedPulse;
+        }
+    }
 
     /// <summary>Seconds until the next 1/16 note, or 0 when waiting that long would feel late.</summary>
     public static float DelayToGrid(float maxDelay = 0.06f)

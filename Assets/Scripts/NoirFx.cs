@@ -43,17 +43,17 @@ public sealed class NoirFx
         stormMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
         stormMat.SetFloat("_DstBlend", (float)BlendMode.One);
 
-        stormMesh = BuildSkyQuad("Noir storm lightning canvas", 960f, 15f, 440f, 926f);
+        stormMesh = BuildSkyQuad("Noir storm lightning canvas", 960f, 15f, 620f, 926f);
         GameJuice.NewMesh("Noir storm lightning", root, stormMesh, stormMat, -8);
 
         // 3) Seamless Full-Sky Procedural Gothic Storm Clouds gliding continuously across the Full Moon & sky!
         cloudMat = new Material(noirShader) { name = "Noir seamless storm clouds" };
         cloudMat.SetFloat("_Mode", 9f);
-        cloudMat.SetFloat("_Strength", 0.90f);
+        cloudMat.SetFloat("_Strength", 0.84f);
         cloudMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
         cloudMat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
 
-        cloudMesh = BuildSkyQuad("Noir seamless storm clouds canvas", 960f, 55f, 460f, 916f);
+        cloudMesh = BuildSkyQuad("Noir seamless storm clouds canvas", 960f, 45f, 700f, 916f);
         GameJuice.NewMesh("Noir seamless storm clouds", root, cloudMesh, cloudMat, -5);
 
         // 4) Ground-Safe Cinematic Film-Noir Storm Ambience:

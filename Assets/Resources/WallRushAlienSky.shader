@@ -43,29 +43,31 @@ Shader "WallRush/Alien Sky"
 
             float hash21(float2 p)
             {
-                p = frac(p * float2(123.34, 456.21));
-                p += dot(p, p + 45.32);
+                p = frac(p * float2(0.3183099, 0.3678794) + 0.1);
+                p += dot(p, p.yx + 19.19);
                 return frac(p.x * p.y);
             }
 
-            float vnoise(float2 p)
+            // C-infinity smooth organic noise: ZERO floor(), ZERO frac(), ZERO integer grid ->
+            // completely eliminates rectangular checkerboard blocks in the Alien Aurora & Nebula on mobile GPUs!
+            float smoothWave(float2 p)
             {
-                float2 i = floor(p), f = frac(p);
-                f = f * f * (3.0 - 2.0 * f);
-                return lerp(lerp(hash21(i), hash21(i + float2(1, 0)), f.x),
-                            lerp(hash21(i + float2(0, 1)), hash21(i + float2(1, 1)), f.x), f.y);
+                float a = sin(p.x * 1.13 + sin(p.y * 0.87 + 0.6)) * cos(p.y * 1.07 + cos(p.x * 0.79 - 0.4));
+                float b = sin((p.x * 0.80 - p.y * 0.60) * 1.41 + 1.7) * cos((p.x * 0.60 + p.y * 0.80) * 1.33 - 1.1);
+                return 0.5 + 0.30 * a + 0.20 * b;
             }
 
             float fbm(float2 p)
             {
-                float s = 0.0, a = 0.5;
-                for (int k = 0; k < 4; k++)
-                {
-                    s += a * vnoise(p);
-                    p = p * 2.06 + float2(3.1, 1.7);
-                    a *= 0.5;
-                }
-                return s;
+                const float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
+                float s = smoothWave(p) * 0.54;
+                p = mul(rot, p) * 1.92 + float2(3.1, 1.7);
+                s += smoothWave(p) * 0.28;
+                p = mul(rot, p) * 2.04 + float2(1.9, 4.3);
+                s += smoothWave(p) * 0.145;
+                p = mul(rot, p) * 2.11 + float2(5.2, 2.6);
+                s += smoothWave(p) * 0.07;
+                return saturate(s / 1.035);
             }
 
             half3 ACESFilm(half3 x)
@@ -252,7 +254,7 @@ Shader "WallRush/Alien Sky"
                 float d1 = p.y - c1Y;
                 float drape1 = smoothstep(-0.014, 0.006, d1) * exp(-max(0.0, d1) * 20.5);
                 float pleats1 = 0.28 + 0.72 * pow(0.5 + 0.5 * sin(ax * 42.0 + sin(ax * 9.5 + t * 0.34) * 2.4 - t * 0.58), 2.4);
-                float fine1 = 0.60 + 0.40 * vnoise(float2(ax * 28.0 - t * 0.20, p.y * 16.0 - t * 0.14));
+                float fine1 = 0.62 + 0.38 * fbm(float2(ax * 18.0 - t * 0.24, p.y * 11.0 - t * 0.16));
                 float a1 = drape1 * pleats1 * fine1;
 
                 // Curtain 2: higher secondary emerald-jade -> soft aqua aurora veil (ZERO purple!)

@@ -48,7 +48,7 @@ public class AdManager : MonoBehaviour
     private string bannerId => useTestAdUnits ? TestBannerId : ProdBannerId;
     private string rewardedId => useTestAdUnits ? TestRewardedId : ProdRewardedId;
 
-    public const int RewardedInterstitialDiamondBonus = 10;
+    public const int RewardedInterstitialDiamondBonus = 20;
 
     public BannerView bannerView;
     public RewardedInterstitialAd rewardedInterAd;
@@ -181,7 +181,7 @@ public class AdManager : MonoBehaviour
 
     /// <summary>
     /// Shows the rewarded interstitial. Always completes (true = user watched in full and earned
-    /// the +10 diamond bonus; false = user skipped early, no ad loaded, or ad failed to open).
+    /// the +20 diamond bonus; false = user skipped early, no ad loaded, or ad failed to open).
     /// </summary>
     public async Task<bool> ShowRewardedInterstitialAd()
     {
@@ -250,8 +250,7 @@ public class AdManager : MonoBehaviour
 
         if (notifyHudNow && GameHud.Instance != null)
         {
-            GameHud.Instance.OnDiamond();
-            GameHud.Instance.Callout($"+{RewardedInterstitialDiamondBonus} DIAMONDS!", 0.95f);
+            GameHud.Instance.ShowAdReward(RewardedInterstitialDiamondBonus);
         }
     }
 
@@ -355,10 +354,17 @@ public class AdManager : MonoBehaviour
     {
         int totalStarCount = PlayerPrefs.GetInt("StarCount", 0);
 
-        if (totalStarCount < 1000 && int.TryParse(GameManager.Instance.endGameEarnedStarText.text, out int earned))
+        if (GameManager.Instance != null && GameManager.Instance.endGameEarnedStarText != null
+            && int.TryParse(GameManager.Instance.endGameEarnedStarText.text, out int earned) && earned > 0)
         {
-            PlayerPrefs.SetInt("StarCount", totalStarCount + earned);
+            int updated = totalStarCount + earned;
+            PlayerPrefs.SetInt("StarCount", updated);
             PlayerPrefs.Save();
+
+            if (GameManager.Instance.totalStarText != null)
+                GameManager.Instance.totalStarText.text = updated.ToString();
+            if (GameHud.Instance != null)
+                GameHud.Instance.OnDiamond();
         }
     }
 

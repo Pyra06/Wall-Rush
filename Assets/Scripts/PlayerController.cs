@@ -8,6 +8,7 @@ public class PlayerController : MonoBehaviour
 
     private int currentPlayerIndex = 1;
     private GameObject currentPlayer;
+    private SkinnedMeshRenderer currentSkinnedMesh;
 
     private const float laneDistance = 2f;
     private const float minX = -2f, maxX = 2f;
@@ -267,16 +268,16 @@ public class PlayerController : MonoBehaviour
         currentPlayer.transform.localPosition = Vector3.zero;
         currentPlayer.transform.rotation = Quaternion.identity; // was new Quaternion(0,0,0,0) (invalid quaternion)
 
-        SkinnedMeshRenderer skinnedMeshRenderer = currentPlayer.GetComponent<SkinnedMeshRenderer>();
-        if (skinnedMeshRenderer != null)
+        currentSkinnedMesh = currentPlayer.GetComponent<SkinnedMeshRenderer>();
+        if (currentSkinnedMesh != null)
         {
-            skinnedMeshRenderer.sharedMaterial = ThemeManager.Instance.activeTheme.playerMaterial;
+            currentSkinnedMesh.sharedMaterial = ThemeManager.Instance.activeTheme.playerMaterial;
         }
     }
 
     IEnumerator LerpBlendShape(int targetIndex)
     {
-        SkinnedMeshRenderer skinnedMesh = currentPlayer.GetComponent<SkinnedMeshRenderer>();
+        SkinnedMeshRenderer skinnedMesh = currentSkinnedMesh;
 
         if (skinnedMesh == null) yield break; // Exit if no skinned mesh
 
@@ -343,11 +344,13 @@ public class PlayerController : MonoBehaviour
             other.CompareTag("PentagonWall"))
         {
             float playerX = transform.position.x;
-            string playerShape = GetCurrentPlayerShape();
-            string wallShape = other.tag.Replace("Wall", "");
+            bool shapeMatches =
+                (currentPlayerIndex == 0 && other.CompareTag("PentagonWall")) ||
+                (currentPlayerIndex == 1 && other.CompareTag("SquareWall")) ||
+                (currentPlayerIndex == 2 && other.CompareTag("TriangleWall"));
 
             // Lane X values are exact because SmoothMoveTo snaps to the target at the end
-            if ((playerX == 0f || playerX == -2f || playerX == 2f) && playerShape == wallShape)
+            if ((playerX == 0f || playerX == -2f || playerX == 2f) && shapeMatches)
             {
                 gm.WallCrossed(Time.time - lastActionTime < CloseCallWindow);
             }

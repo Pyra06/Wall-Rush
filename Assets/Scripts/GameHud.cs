@@ -26,9 +26,14 @@ public class GameHud : MonoBehaviour
     private RectTransform diamondChip, bestChip, rushBar, hintFinger;
     private Image rushFill, flash, hintFingerImage, scoreBackdrop;
     private CanvasGroup hintGroup;
-    private Coroutine calloutRoutine, flashRoutine, countRoutine;
+    private RectTransform adRewardBanner;
+    private CanvasGroup adRewardGroup;
+    private Image adRewardBorder, adRewardIcon;
+    private TextMeshProUGUI adRewardAmount, adRewardSubtitle;
+    private Coroutine calloutRoutine, flashRoutine, countRoutine, adRewardRoutine;
     private Vector3 scoreScale;
     private float scorePop, chipPop, shownMeter;
+    private int lastShownDiamonds = int.MinValue, lastShownBest = int.MinValue;
     private int tutorialStep = -1; // -1 = off, 0 = change lane, 1 = change shape, 2 = pass a wall
 
     private Transform menuLogo, menuPlayText;
@@ -78,17 +83,34 @@ public class GameHud : MonoBehaviour
         shownMeter = scorePop = chipPop = 0f;
         callout.gameObject.SetActive(false);
         flash.gameObject.SetActive(false);
+        if (adRewardRoutine != null) { StopCoroutine(adRewardRoutine); adRewardRoutine = null; }
+        if (adRewardBanner != null) adRewardBanner.gameObject.SetActive(false);
         tutorialStep = PlayerPrefs.GetInt(TutorialKey, 0) == 0 && PlayerPrefs.GetInt("HighScore", 0) < 5 ? 0 : -1;
     }
 
-    public void RefreshFromDevTools() => Refresh();
+    public void RefreshFromDevTools()
+    {
+        lastShownDiamonds = int.MinValue;
+        lastShownBest = int.MinValue;
+        Refresh();
+    }
 
     private void Refresh()
     {
-        diamondText.text = PlayerPrefs.GetInt("StarCount", 0).ToString();
+        // Only update TMP text & dirty the UI Canvas when values actually changed (eliminates per-wall UI rebuilds).
+        int diamonds = PlayerPrefs.GetInt("StarCount", 0);
+        if (diamonds != lastShownDiamonds)
+        {
+            lastShownDiamonds = diamonds;
+            diamondText.text = diamonds.ToString();
+        }
         int best = PlayerPrefs.GetInt("HighScore", 0);
-        bestText.text = "BEST " + best;
-        bestChip.gameObject.SetActive(best > 0);
+        if (best != lastShownBest)
+        {
+            lastShownBest = best;
+            bestText.text = "BEST " + best;
+            bestChip.gameObject.SetActive(best > 0);
+        }
     }
 
     public void OnDiamond()
@@ -140,6 +162,17 @@ public class GameHud : MonoBehaviour
         if (!ui.gameObject.activeInHierarchy) return;
         if (calloutRoutine != null) StopCoroutine(calloutRoutine);
         calloutRoutine = StartCoroutine(CalloutRoutine(text, scale));
+    }
+
+    /// <summary>Clear, non-blocking reward banner shown when the player earns diamonds for watching a rewarded interstitial ad.</summary>
+    public void ShowAdReward(int diamonds)
+    {
+        Refresh();
+        chipPop = 1.4f;
+        ThemeSfx.Note(ThemeSfx.Diamond, 0.90f, 5);
+        if (!ui.gameObject.activeInHierarchy || adRewardBanner == null) return;
+        if (adRewardRoutine != null) StopCoroutine(adRewardRoutine);
+        adRewardRoutine = StartCoroutine(AdRewardRoutine(diamonds));
     }
 
     /// <summary>Game over: count the score up, and throw confetti for a new best.</summary>
@@ -206,6 +239,64 @@ public class GameHud : MonoBehaviour
 
     private static readonly Vector2 FingerHome = new Vector2(0f, 300f); // over the player
     private static readonly Vector2 CalloutHome = new Vector2(0f, -800f);
+    private static readonly Vector2 AdRewardHome = new Vector2(0f, -720f);
+
+    private IEnumerator AdRewardRoutine(int diamonds)
+    {
+        string themeId = ThemeManager.Instance != null && ThemeManager.Instance.activeTheme != null
+            ? ThemeManager.Instance.activeTheme.themeID
+            : "Theme (1)";
+        Color accent = GameJuice.Instance != null ? GameJuice.Instance.Accent : new Color(0.38f, 0.90f, 1f, 1f);
+        adRewardIcon.color = DiamondTint.Icon(diamondIconColor, themeId);
+        adRewardBorder.color = new Color(accent.r, accent.g, accent.b, 0.85f);
+        adRewardSubtitle.color = Color.Lerp(accent, Color.white, 0.45f);
+        adRewardAmount.text = $"+{diamonds} DIAMONDS";
+
+        adRewardBanner.gameObject.SetActive(true);
+        adRewardBanner.SetAsLastSibling();
+        adRewardBanner.anchoredPosition = AdRewardHome;
+        adRewardGroup.alpha = 0f;
+
+        // Crisp elastic entrance (0.28s)
+        const float enterDur = 0.28f;
+        for (float elapsed = 0f; elapsed < enterDur; elapsed += Time.unscaledDeltaTime)
+        {
+            float k = Mathf.Clamp01(elapsed / enterDur);
+            adRewardBanner.localScale = Vector3.one * Mathf.LerpUnclamped(0.62f, 1f, FxFactory.OutBack(k, 2.2f));
+            adRewardBanner.anchoredPosition = AdRewardHome + Vector2.down * (32f * (1f - FxFactory.OutCubic(k)));
+            adRewardGroup.alpha = FxFactory.OutCubic(k);
+            yield return null;
+        }
+        adRewardBanner.localScale = Vector3.one;
+        adRewardBanner.anchoredPosition = AdRewardHome;
+        adRewardGroup.alpha = 1f;
+
+        // Clear readable hold (2.0s) with gentle icon shimmer
+        const float holdDur = 2.0f;
+        for (float elapsed = 0f; elapsed < holdDur; elapsed += Time.unscaledDeltaTime)
+        {
+            float pulse = 1f + 0.08f * Mathf.Sin(elapsed * 7.5f);
+            adRewardIcon.rectTransform.localScale = Vector3.one * pulse;
+            yield return null;
+        }
+        adRewardIcon.rectTransform.localScale = Vector3.one;
+
+        // Smooth upward float & fade out (0.45s)
+        const float exitDur = 0.45f;
+        for (float elapsed = 0f; elapsed < exitDur; elapsed += Time.unscaledDeltaTime)
+        {
+            float k = Mathf.Clamp01(elapsed / exitDur);
+            float ease = FxFactory.InCubic(k);
+            adRewardBanner.anchoredPosition = AdRewardHome + Vector2.up * (90f * ease);
+            adRewardBanner.localScale = Vector3.one * Mathf.Lerp(1f, 0.90f, ease);
+            adRewardGroup.alpha = 1f - ease;
+            yield return null;
+        }
+
+        adRewardGroup.alpha = 0f;
+        adRewardBanner.gameObject.SetActive(false);
+        adRewardRoutine = null;
+    }
 
     private IEnumerator CalloutRoutine(string text, float scale)
     {
@@ -381,6 +472,34 @@ public class GameHud : MonoBehaviour
         // Callout + damage flash
         callout = FxFactory.UiText(FxFactory.UiRect("Callout", ui, topCenter, CalloutHome, new Vector2(1200f, 200f)), font, 130f, Color.white, TextAlignmentOptions.Center);
         callout.gameObject.SetActive(false);
+
+        // Dedicated non-blocking Rewarded Interstitial Diamond Reward Banner
+        adRewardBanner = FxFactory.UiRect("AdRewardBanner", ui, topCenter, AdRewardHome, new Vector2(748f, 138f));
+        adRewardBorder = FxFactory.UiImage(adRewardBanner, pill, new Color(0.45f, 0.88f, 1f, 0.85f), 69f);
+        adRewardGroup = adRewardBanner.gameObject.AddComponent<CanvasGroup>();
+        adRewardGroup.blocksRaycasts = false;
+        adRewardGroup.interactable = false;
+        RectTransform adInner = FxFactory.UiRect("Inner", adRewardBanner, Vector2.zero, Vector2.zero, Vector2.zero);
+        adInner.anchorMax = Vector2.one;
+        adInner.offsetMin = Vector2.one * 6f;
+        adInner.offsetMax = Vector2.one * -6f;
+        FxFactory.UiImage(adInner, pill, new Color(0.06f, 0.08f, 0.13f, 0.92f), 63f);
+        RectTransform adIconRt = FxFactory.UiRect("DiamondIcon", adInner, new Vector2(0f, 0.5f), new Vector2(82f, 0f), new Vector2(74f, 78f));
+        adRewardIcon = FxFactory.UiImage(adIconRt, source != null ? source.sprite : dot, diamondIconColor);
+        adRewardIcon.preserveAspect = true;
+        adRewardAmount = FxFactory.UiText(FxFactory.UiRect("Amount", adInner, middle, new Vector2(46f, 16f), new Vector2(540f, 66f)),
+            font, 52f, Color.white, TextAlignmentOptions.Center);
+        adRewardAmount.fontStyle = FontStyles.Bold;
+        adRewardAmount.enableAutoSizing = true;
+        adRewardAmount.fontSizeMin = 30f;
+        adRewardAmount.fontSizeMax = 52f;
+        adRewardSubtitle = FxFactory.UiText(FxFactory.UiRect("Subtitle", adInner, middle, new Vector2(46f, -32f), new Vector2(540f, 36f)),
+            font, 24f, new Color(0.75f, 0.94f, 1f, 1f), TextAlignmentOptions.Center);
+        adRewardSubtitle.text = "AD REWARD EARNED";
+        adRewardSubtitle.fontStyle = FontStyles.Bold;
+        adRewardSubtitle.characterSpacing = 10f;
+        adRewardBanner.gameObject.SetActive(false);
+
         RectTransform flashRect = FxFactory.UiRect("Flash", ui, Vector2.zero, Vector2.zero, Vector2.zero);
         flashRect.anchorMax = Vector2.one;
         flash = FxFactory.UiImage(flashRect, null, Color.clear);
